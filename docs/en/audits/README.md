@@ -6,9 +6,9 @@ Section dedicated to technical audits of the project (security, correctness, per
 
 | ID | Date | Document | Audited commit | Critical | High | Medium | Low | Status |
 |----|------|----------|----------------|----------|------|--------|-----|--------|
-| AUD-2026-12-24-01 | 2026-12-24 | [General audit](2026-12-24-general-audit.md) | `f317fee` (`feature/alejandro`) | 2 | 12 | 17 | 5 | Open — remediation pending |
+| AUD-2026-12-24-01 | 2026-12-24 | [General audit](2026-12-24-general-audit.md) | `f317fee` (`feature/alejandro`) | 2 | 12 | 17 | 5 | Remediation in progress - 8 resolved, 13 in progress, 15 open |
 
-> Overall status: **36 open findings** (2 critical, 12 high, 17 medium, 5 low). This audit was read-only: no application code was changed when documenting it.
+> Overall status (2026-12-25): **36 findings** (2 critical, 12 high, 17 medium, 5 low) — 8 resolved, 13 in progress and 15 open. The original audit was read-only; status updates and tracking are in the document.
 
 ## How to read an audit
 

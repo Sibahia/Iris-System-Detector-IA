@@ -1,6 +1,22 @@
 # API REST - Iris System Detector
 
-Version 4.0.0. Base URL: `http://HOST:8000`
+Version 4.0.0. Base URL: `http://HOST:8000` (worker de escritorio: `http://127.0.0.1:<IRIS_PORT>`).
+
+---
+
+## Autenticación (SEC-02)
+
+Si se define `IRIS_API_KEY` o `IRIS_ADMIN_KEY`, todas las rutas salvo `/health`, `/static/*`, `/favicon.ico` y `/internal/shutdown` requieren credenciales:
+
+- Cabecera `X-API-Key: <clave>` o `Authorization: Bearer <clave>`.
+- HTTP Basic (`IRIS_AUTH_USER`, por defecto `iris`; contraseña = clave).
+
+Roles:
+- `IRIS_API_KEY` → operador (lectura, análisis, historial, logs).
+- `IRIS_ADMIN_KEY` → administrador (`/configure-email`, `/live/*` y `DELETE`).
+- Si solo se define una clave, esa clave actúa con ambos roles. Sin claves la API queda abierta (modo local/Docker; no usar expuesta a internet).
+
+Respuestas: `401` sin credenciales o clave inválida; `403` con rol operador en rutas de administrador.
 
 ---
 
@@ -15,15 +31,37 @@ GET /health
 {
   "status": "healthy",
   "version": "4.0.0",
+  "api_min": "1.0",
+  "ready": true,
+  "pid": 1234,
+  "timestamp": "2026-12-25T12:00:00.Z",
   "checks": {
     "database": "ok",
     "disk_free_gb": 78.1,
-    "models": "ok"
+    "models": "ok",
+    "preload": "ok"
   }
 }
 ```
 
-**Response 503:** Servicio no disponible.
+`ready` solo es `true` cuando el servidor acepta tráfico y la DB está operativa (`checks.database == "ok"`). Un modelo ausente o disco < 10 % mantienen `ready=true` si la DB está bien pero devuelven `503` con `status="degraded"` y el detalle en `checks`. `preload` puede ser `ok`, `unavailable`, `error` o `disabled` (`IRIS_PRELOAD_MODEL=0`).
+
+**Response 503:** Servicio degradado; revisar `checks`.
+
+---
+
+## Apagado del worker (escritorio)
+
+```
+POST /internal/shutdown
+X-Iris-Session: <IRIS_SESSION_TOKEN>
+```
+
+- Si `IRIS_SESSION_TOKEN` no está definido: `404` (deshabilitado).
+- Token ausente/incorrecto: `401`.
+- Token correcto: `202` `{"status": "shutting_down"}` y apagado limpio (cierra streams activos y señala `server.should_exit`).
+
+También acepta `Authorization: Bearer <token>`. El token nunca se escribe en logs.
 
 ---
 
@@ -272,6 +310,8 @@ GET /live/status/{stream_id}
 ```
 GET /live/cameras
 ```
+
+Enumera cámaras locales con backend por SO (`CAP_V4L2` en Linux, `CAP_DSHOW` en Windows) fuera del event loop y con timeout de respuesta (~1,5 s). Requiere rol administrador si la API tiene auth. En modo remoto (Fase 3) no se usa enumeración local: las cámaras son las del servidor.
 
 ---
 

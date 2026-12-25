@@ -32,7 +32,7 @@ uv sync --extra dev --extra export
 uv run --no-sync pytest tests/ -m integration -q -o addopts=""
 ```
 
-Unit tests cover the dynamic registry (`tests/test_model_registry.py`), atomic export with a fake exporter (`tests/test_model_export.py`), hot-reload model API (`tests/test_dynamic_models_api.py`), device selection/CPU fallback (`tests/test_device_selection.py`) and detector cache invalidation (`tests/test_detector_cache.py`). The real-export integration test is skipped automatically when the `export` extra is not installed.
+Unit tests cover the dynamic registry (`tests/test_model_registry.py`), atomic export with a fake exporter (`tests/test_model_export.py`), hot-reload model API (`tests/test_dynamic_models_api.py`), device selection/CPU fallback (`tests/test_device_selection.py`), detector cache invalidation (`tests/test_detector_cache.py`), `IRIS_*` path configuration and safe deletion (`tests/test_config_and_paths.py`), authentication/roles (`tests/test_auth.py`), worker and clean shutdown (`tests/test_worker.py`), readiness/preload (`tests/test_readiness.py`) and cross-platform cameras (`tests/test_cameras.py`). `tests/conftest.py` sets `IRIS_PRELOAD_MODEL=0` to avoid compiling real models in the suite; preload tests mock it. The real-export integration test is skipped automatically when the `export` extra is not installed.
 
 ---
 

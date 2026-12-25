@@ -22,11 +22,31 @@ Copiar `.env.example` a `.env` y ajustar valores.
 
 | Variable | Default | Descripcion |
 |----------|---------|-------------|
-| `HOST` | `0.0.0.0` | Host de binding |
-| `PORT` | `8000` | Puerto |
+| `IRIS_HOST` | `HOST` o `0.0.0.0` | Host de binding (worker de escritorio: `127.0.0.1`) |
+| `IRIS_PORT` | `PORT` o `8000` | Puerto (worker de escritorio: dinámico) |
+| `IRIS_LOG_LEVEL` | `LOG_LEVEL` o `INFO` | Nivel de logging del worker |
+| `HOST` | `0.0.0.0` | Host de binding (compatibilidad; `IRIS_HOST` tiene prioridad) |
+| `PORT` | `8000` | Puerto (compatibilidad; `IRIS_PORT` tiene prioridad) |
 | `DEBUG` | `false` | Modo debug |
 | `RELOAD` | `false` | Auto-reload en cambios |
 | `LOG_LEVEL` | `INFO` | Nivel de logging |
+
+### Rutas y escritorio
+
+| Variable | Default | Descripcion |
+|----------|---------|-------------|
+| `IRIS_DATA_DIR` | sin definir | Raíz de datos mutables. Si se define: DB en `<data>/storage/anomaly_history.db`, medios en `<data>/media/{videos,images}`, logs en `<data>/logs`, temporales en `<data>/tmp`, caché en `<data>/cache`. Sin definir se conservan las rutas del repo/Docker. |
+| `IRIS_DB_PATH` | derivado de `IRIS_DATA_DIR` | Override explícito de la ruta SQLite |
+| `IRIS_RESOURCE_DIR` | raíz del repo | Recursos read-only (`templates/`, `static/`) |
+| `IRIS_MODELS_DIR` | `<resource>/models` | Modelos OpenVINO pre-exportados |
+| `IRIS_SESSION_TOKEN` | sin definir | Habilita `POST /internal/shutdown` (cabecera `X-Iris-Session` o Bearer). Sin definir → endpoint 404. No loguear el valor. |
+| `IRIS_PRELOAD_MODEL` | `1`/`true` | Precarga del modelo por defecto en `lifespan` (`0` la desactiva; tests) |
+| `IRIS_STDIN_WATCHDOG` | `1`/`true` | Apagado al recibir EOF de stdin (`0` lo desactiva) |
+| `IRIS_API_KEY` | sin definir | Clave de operador para autenticación de la API (`X-API-Key`, Bearer o Basic) |
+| `IRIS_ADMIN_KEY` | sin definir | Clave de administrador (`/configure-email`, `/live/*`, borrados) |
+| `IRIS_AUTH_USER` | `iris` | Usuario para HTTP Basic |
+
+Rutas efectivas al arrancar con `IRIS_DATA_DIR`: `storage/`, `media/videos/`, `media/images/`, `logs/`, `tmp/`, `cache/`. Las rutas de medios se sirven en `/static/videos/<archivo>` y `/static/images/<archivo>`; CSS/JS/fuentes salen de `IRIS_RESOURCE_DIR/static`.
 
 ### Aplicacion
 
