@@ -12,8 +12,9 @@ from datetime import datetime
 from typing import List, Dict, Any, Optional
 import json
 
-# Database file path
-DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'anomaly_history.db')
+# Database file path (override with IRIS_DB_PATH for isolated tests/environments)
+_DEFAULT_DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'anomaly_history.db')
+DB_PATH = os.getenv("IRIS_DB_PATH") or _DEFAULT_DB_PATH
 
 
 def get_connection():

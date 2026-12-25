@@ -2,6 +2,10 @@ import pytest
 import numpy as np
 from src.detection.yolo_detector import YOLOAnomalyDetector, get_yolo_detector
 
+# These tests instantiate real YOLO models (weights / OpenVINO export may be
+# needed). Run them explicitly with: pytest -m integration
+pytestmark = pytest.mark.integration
+
 class TestYOLODetector:
     
     @pytest.fixture
