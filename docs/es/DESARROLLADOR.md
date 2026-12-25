@@ -34,11 +34,13 @@ Frontend
 ```
 ├── app.py                     # FastAPI main, routes, middleware
 ├── class.py                   # Legacy (referenced by detection)
-├── Dockerfile                 # python:3.12-slim, uvicorn entrypoint
-├── docker-compose.yml         # Single service, 3GB limit
+├── Dockerfile                 # python:3.12-slim, uvicorn entrypoint (runtime sin PyTorch)
+├── Dockerfile.export          # Imagen auxiliar con extra export para el vigilante
+├── docker-compose.yml         # app + perfil opcional exporter
 ├── .env.example               # Template de variables de entorno
-├── requirements.txt           # 170 dependencias
-├── requirements-test.txt      # Dependencias de testing
+├── pyproject.toml             # Dependencias runtime + extras dev/export
+├── uv.lock                    # Lock reproducible multiplataforma
+├── scripts/export_openvino.py # Exportación .pt -> OpenVINO (--all/--watch)
 ├── models/
 │   ├── model_config.json      # Class groups + anomaly maps por modelo
 │   ├── best.pt                # Modelo general
@@ -113,16 +115,22 @@ results = detector.analyze_frame(frame, confidence=0.5)
 
 Convierte IDs de clase del modelo en categorias comportamentales.
 
-**Estrategia 1 (config):** Lee `models/model_config.json`. Si el modelo tiene entrada, usa sus `class_groups`.
+**Estrategia 1 (config manual):** Lee `models/model_config.json`. Si el modelo tiene entrada, usa sus `class_groups` y `anomaly_map`.
 
-**Estrategia 2 (fallback):** Busca keywords en nombres de clase:
-- Armas: `gun`, `knife`, `weapon`, `bomb`, `pistol`, `rifle`, ...
-- Personas: `person`, `people`, `man`, `woman`, `police`, ...
+**Estrategia 2 (auto):** Si no hay entrada, genera el mapeo desde los nombres de clase de `metadata.yaml`: personas, armas, personas armadas, policía, prisioneros y comportamientos (`assault`, `fight`, `kidnap`, `terror`, `robbery`). Las clases desconocidas no disparan anomalías. La caché se invalida cuando cambia `model_config.json`.
 
 ### model_utils.py
 
-- `get_native_class_names_for_model(model_name)`: Obtiene nombres de clase nativos del modelo (via metadata YAML o .pt).
-- `compute_class_groups(model_name, class_counts, class_names)`: Agrega estadisticas por grupo de clases.
+- `get_native_class_names_for_model(model_name)`: Obtiene nombres de clase desde `metadata.yaml` (sin PyTorch).
+- `compute_class_groups(model_name, class_counts, class_names)`: Agrega estadísticas por grupo usando la configuración manual o automática.
+
+### model_registry.py
+
+Registro dinámico de modelos con caché por firma de archivos. Descubre `*_openvino_model/` y `*.pt` y clasifica cada modelo como `ready`, `stale`, `pending` o `invalid`. `build_catalog()` alimenta `/models` y la validación de la API; `DynamicModelRegistry` permite ver modelos nuevos sin reiniciar.
+
+### model_export.py
+
+Exportación atómica `.pt` → OpenVINO en `.staging/`, validación de `metadata.yaml`, bloqueo entre procesos, marcador de origen con hash SHA-256 en `.model_state/` y vigilancia con `watch_models()`.
 
 ---
 
@@ -210,6 +218,6 @@ Conventional Commits: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`
 ### Stack
 
 - Python 3.12+, FastAPI, Uvicorn
-- YOLO (ultralytics), OpenCV, PyTorch, OpenVINO
+- Inferencia: OpenVINO Runtime + OpenCV (runtime); Ultralytics/PyTorch CPU solo en el extra `export`
 - SQLite (WAL mode), pytest
-- Tailwind CSS (frontend)
+- Tailwind CSS (frontend, compilado fuera de la imagen Docker)

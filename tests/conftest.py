@@ -19,6 +19,7 @@ def pytest_sessionfinish(session, exitstatus):
 def client():
     """FastAPI TestClient with lifespan enabled (isolated DB via env var)."""
     from fastapi.testclient import TestClient
+
     from app import app
 
     with TestClient(app) as test_client:
@@ -40,6 +41,36 @@ def test_db(monkeypatch):
             os.unlink(temp_db_path)
         except OSError:
             pass
+
+
+@pytest.fixture
+def make_openvino_export():
+    """Crea una exportación OpenVINO mínima válida para tests de registro."""
+
+    def _make(models_dir, stem, names=None, task="detect"):
+        from pathlib import Path
+
+        names = names or {0: "person", 1: "weapon"}
+        export_dir = Path(models_dir) / f"{stem}_openvino_model"
+        export_dir.mkdir(parents=True, exist_ok=True)
+        (export_dir / f"{stem}.xml").write_text("<net/>", encoding="utf-8")
+        (export_dir / f"{stem}.bin").write_text("weights", encoding="utf-8")
+        lines = [
+            f"task: {task}",
+            "stride: 32",
+            "imgsz:",
+            "  - 640",
+            "  - 640",
+            "names:",
+        ]
+        for class_id, name in names.items():
+            lines.append(f"  {class_id}: {name}")
+        (export_dir / "metadata.yaml").write_text(
+            "\n".join(lines) + "\n", encoding="utf-8"
+        )
+        return export_dir
+
+    return _make
 
 
 @pytest.fixture

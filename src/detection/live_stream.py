@@ -33,6 +33,7 @@ class LiveStreamDetector:
         crowd_threshold: int = 3,
         confidence: float = 0.5,
         model_path: Optional[str] = None,
+        device: str = "cpu",
     ):
         """
         Initialize live stream detector
@@ -42,11 +43,13 @@ class LiveStreamDetector:
             crowd_threshold: People count to trigger alert
             confidence: Detection confidence threshold
             model_path: Path to YOLO model file (optional, falls back to env)
+            device: OpenVINO device (cpu, auto, gpu)
         """
         self.source = source
         self.crowd_threshold = crowd_threshold
         self.confidence = confidence
         self.model_path = model_path
+        self.device = device
         
         self.cap = None
         self.detector = None
@@ -100,6 +103,7 @@ class LiveStreamDetector:
             self.detector = get_yolo_detector(
                 model_size="s",
                 model_path=self.model_path,
+                device=self.device,
                 crowd_threshold=self.crowd_threshold,
                 confidence_threshold=self.confidence
             )
@@ -264,18 +268,25 @@ def create_stream(
     crowd_threshold: int = 3,
     confidence: float = 0.5,
     model_name: Optional[str] = None,
+    device: str = "cpu",
 ) -> LiveStreamDetector:
     """Create and start a new stream"""
     # Stop existing stream if any
     if stream_id in _streams:
         _streams[stream_id].stop()
-    
-    model_path = os.path.join("models", model_name) if model_name else None
+
+    if model_name:
+        from .model_registry import MODELS_DIR
+
+        model_path = os.path.join(MODELS_DIR, model_name)
+    else:
+        model_path = None
     stream = LiveStreamDetector(
         source=source,
         crowd_threshold=crowd_threshold,
         confidence=confidence,
         model_path=model_path,
+        device=device,
     )
     
     _streams[stream_id] = stream

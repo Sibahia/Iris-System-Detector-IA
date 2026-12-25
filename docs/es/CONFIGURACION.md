@@ -10,8 +10,10 @@ Copiar `.env.example` a `.env` y ajustar valores.
 |----------|---------|-------------|
 | `MODEL_SIZE` | `s` | Tamano del modelo: `n`, `s`, `m`, `l`, `x` |
 | `MODEL_NAME` | `best.pt` | Modelo por defecto |
-| `AVAILABLE_MODELS` | `best.pt,gun_detector.pt,gun.pt,suspicious.pt` | Modelos disponibles (comma-separated) |
-| `DEVICE` | `cpu` | Dispositivo: `cpu`, `cuda`, `mps` |
+| `AVAILABLE_MODELS` | `best.pt,gun_detector.pt,gun.pt,suspicious.pt` | Orden/lista preferida de modelos; con auto-descubrimiento también se cargan los detectados |
+| `MODELS_AUTO_DISCOVERY` | `true` | Descubre automáticamente los modelos OpenVINO válidos de `models/`; `false` restringe a `AVAILABLE_MODELS` |
+| `MODEL_CACHE_SIZE` | `2` | Máximo de detectores compilados en memoria (LRU) |
+| `DEVICE` | `cpu` | Dispositivo OpenVINO: `cpu` (recomendado), `auto`, `gpu` (solo GPU Intel compatible) |
 | `CONFIDENCE_THRESHOLD` | `0.5` | Umbral de confianza |
 | `CROWD_THRESHOLD` | `5` | Personas para alerta de aglomeracion |
 | `LOITER_THRESHOLD` | `10.0` | Segundos antes de alerta de loitering |
@@ -39,6 +41,8 @@ Copiar `.env.example` a `.env` y ajustar valores.
 
 ## Modelos Disponibles
 
+El registro lee `models/` en cada petición: cualquier carpeta `*_openvino_model/` válida aparece en `/models` sin reiniciar. Los `.pt` sin exportar quedan como `pending` y los `.pt` con exportación válida se usan vía OpenVINO. Ver la sección de modelos nuevos en el README para exportar con `scripts/export_openvino.py` o `--watch`.
+
 ### best.pt
 Modelo general para deteccion de amenazas. Clases: `weapon`, `person`.
 
@@ -55,7 +59,7 @@ Modelo mas detallado. Clases: `person`, `police`, `prisoner`, `armed_person`, `b
 
 ## Configuracion de Modelos
 
-`models/model_config.json` define los `class_groups` y `anomaly_map` para cada modelo.
+`models/model_config.json` define los `class_groups` y `anomaly_map` para cada modelo. Si un modelo no tiene entrada, el sistema genera una configuración automática por palabras clave a partir de `metadata.yaml` (persona, arma, persona armada, comportamientos, etc.); la entrada manual siempre tiene prioridad.
 
 ### Estructura
 

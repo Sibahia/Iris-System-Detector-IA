@@ -7,6 +7,7 @@ services:
     env_file:
       - .env
     volumes:
+      - ./models:/app/models:ro
       - ./src/storage:/app/src/storage
       - ./static:/app/static
       - ./templates:/app/templates
@@ -20,3 +21,24 @@ services:
         reservations:
           memory: 512M
           cpus: "0.5"
+
+  exporter:
+    # Perfil opcional: docker compose --profile export up -d
+    # Vigila ./models y convierte automáticamente cualquier .pt nuevo o modificado.
+    container_name: iris-model-exporter
+    profiles: ["export"]
+    build:
+      context: .
+      dockerfile: Dockerfile.export
+    volumes:
+      - ./models:/app/models
+    restart: unless-stopped
+    user: "1000:1000"
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: "2.0"
+        reservations:
+          memory: 512M
+          cpus: "0.25"

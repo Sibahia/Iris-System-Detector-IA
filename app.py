@@ -30,6 +30,12 @@ EMAIL_CONFIG = env_value in ("true", "1", "yes")
 SITE_TITLE = os.getenv("SITE_TITLE", "Iris")
 MAX_FILE_SIZE_MB = int(os.getenv("MAX_FILE_SIZE_MB", "300"))
 MAX_FILE_SIZE = MAX_FILE_SIZE_MB * 1024 * 1024
+MAX_IMAGE_FILE_SIZE_MB = int(os.getenv("IMAGE_MAX_FILE_SIZE_MB", "20"))
+MAX_IMAGE_FILE_SIZE = MAX_IMAGE_FILE_SIZE_MB * 1024 * 1024
+MAX_IMAGE_PIXELS = int(os.getenv("MAX_IMAGE_PIXELS", "50000000"))
+MAX_IMAGE_DIMENSION = int(os.getenv("MAX_IMAGE_DIMENSION", "10000"))
+UPLOAD_CHUNK_SIZE = 1024 * 1024
+MAGIC_HEADER_SIZE = 4096
 _last_health_log_time = 0
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "src"))
@@ -55,7 +61,11 @@ from storage.database import (
 )
 
 from logs.memory_handler import MemoryLogHandler
-from detection.model_utils import get_native_class_names_for_model, compute_class_groups
+from detection.model_registry import build_catalog, get_model_registry
+from detection.model_utils import (
+    compute_class_groups,
+    get_native_class_names_for_model,
+)
 
 class JSONFormatter(logging.Formatter):
     def format(self, record):
@@ -99,27 +109,45 @@ os.makedirs(VIDEOS_DIR, exist_ok=True)
 os.makedirs(IMAGES_DIR, exist_ok=True)
 os.makedirs(MODELS_DIR, exist_ok=True)
 
-# Parseo de Modelos Disponibles configurados en el .env
-AVAILABLE_MODELS = [m.strip() for m in os.getenv("AVAILABLE_MODELS", "best.pt").split(",") if m.strip()]
-DEFAULT_MODEL = os.getenv("MODEL_NAME", "best.pt")
-if DEFAULT_MODEL not in AVAILABLE_MODELS:
-    AVAILABLE_MODELS.insert(0, DEFAULT_MODEL)
+# Catálogo inicial de compatibilidad; los endpoints consultan el registro
+# dinámico en cada petición para detectar modelos añadidos en caliente.
+_initial_model_catalog = build_catalog(MODELS_DIR)
+AVAILABLE_MODELS = _initial_model_catalog["models"]
+DEFAULT_MODEL = _initial_model_catalog["default"]
+
+
+def _get_model_catalog() -> Dict[str, Any]:
+    return build_catalog(MODELS_DIR)
+
+
+def _resolve_model_selection(requested_model: Optional[str]) -> str:
+    """Valida el modelo solicitado y devuelve el nombre lógico a utilizar."""
+    catalog = _get_model_catalog()
+    selected = requested_model or catalog["default"]
+    if selected in catalog["models"]:
+        return selected
+
+    entry = get_model_registry(MODELS_DIR).snapshot().entries.get(selected)
+    if entry is not None and entry.state == "pending":
+        raise HTTPException(
+            409,
+            f"El modelo '{selected}' está pendiente de exportación a OpenVINO. "
+            "El exportador lo habilitará automáticamente al terminar.",
+        )
+    if entry is not None and entry.state == "invalid":
+        raise HTTPException(
+            400,
+            f"El modelo '{selected}' tiene una exportación OpenVINO inválida: "
+            f"{entry.error}",
+        )
+    raise HTTPException(
+        400,
+        f"El modelo '{selected}' no está registrado en los modelos disponibles.",
+    )
 
 # =====================================================================
 # FILE VALIDATION UTILITIES
 # =====================================================================
-
-IMAGE_SIGNATURES = {
-    b"\xff\xd8\xff": "image/jpeg",
-    b"\x89\x50\x4e\x47": "image/png",
-    b"\x47\x49\x46\x38": "image/gif",
-    b"\x42\x4d": "image/bmp",
-}
-
-VIDEO_SIGNATURES: dict[bytes, str] = {
-    b"\x1a\x45\xdf\xa3": "video/webm",
-    b"\x52\x49\x46\x46": "video/avi",
-}
 
 EXT_TO_MIME = {
     ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
@@ -127,41 +155,148 @@ EXT_TO_MIME = {
     ".bmp": "image/bmp", ".webp": "image/webp",
     ".mp4": "video/mp4", ".avi": "video/x-msvideo",
     ".mov": "video/quicktime", ".mkv": "video/x-matroska",
+    ".webm": "video/webm",
 }
 
-ALLOWED_VIDEO_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv"}
+ALLOWED_VIDEO_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv", ".webm"}
 ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp"}
+
+# Major brands commonly found in ISO BMFF (MP4) files.
+_MP4_FTYP_BRANDS = {
+    b"isom", b"iso2", b"iso3", b"iso4", b"iso5", b"iso6",
+    b"mp41", b"mp42", b"avc1", b"av01", b"M4V ", b"mmp4",
+    b"dash", b"MSNV", b"NDAS", b"NDSC", b"NDSH", b"NDSM", b"NDSP", b"NDSS", b"NDXC",
+}
 
 
 def detect_mime_by_magic(content: bytes) -> str:
-    for sig, mime in IMAGE_SIGNATURES.items():
-        if content[:len(sig)] == sig:
-            return mime
-    for sig, mime in VIDEO_SIGNATURES.items():
-        if content[:len(sig)] == sig:
-            return mime
-    if len(content) > 8 and content[4:8] == b"ftyp":
-        return "video/mp4"
+    """Identify the real container/codec type from the first bytes of a file."""
+    if not content:
+        return "unknown"
+
+    if content.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if content.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if content[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    if content[:2] == b"BM":
+        return "image/bmp"
+
+    # RIFF containers: WebP and AVI share the same magic prefix.
+    if len(content) >= 12 and content[:4] == b"RIFF":
+        form_type = content[8:12]
+        if form_type == b"WEBP":
+            return "image/webp"
+        if form_type.startswith(b"AVI"):
+            return "video/x-msvideo"
+        return "unknown"
+
+    # ISO BMFF: distinguish QuickTime (MOV) from MP4 by major brand.
+    if len(content) >= 12 and content[4:8] == b"ftyp":
+        brand = content[8:12]
+        if brand.startswith(b"qt"):
+            return "video/quicktime"
+        if brand in _MP4_FTYP_BRANDS:
+            return "video/mp4"
+        return "unknown"
+
+    # EBML containers: WebM and Matroska share the same magic prefix.
+    if content.startswith(b"\x1a\x45\xdf\xa3"):
+        header = content[:MAGIC_HEADER_SIZE].lower()
+        if b"webm" in header:
+            return "video/webm"
+        if b"matroska" in header:
+            return "video/x-matroska"
+        return "unknown"
+
     return "unknown"
 
 
-def validate_upload(content: bytes, filename: str, content_type: str, expected_type: str):
+def validate_upload_metadata(filename: str, content_type: str, expected_type: str) -> str:
+    """Validate cheap metadata before creating any temporary file. Returns the extension."""
     ext = os.path.splitext(filename)[1].lower()
     allowed = ALLOWED_VIDEO_EXTENSIONS if expected_type == "video" else ALLOWED_IMAGE_EXTENSIONS
 
     if ext not in allowed:
         raise HTTPException(400, f"La extensión '{ext}' no está permitida para archivos de tipo {expected_type}")
 
-    if not content_type.startswith(f"{expected_type}/"):
+    normalized_ct = (content_type or "").split(";")[0].strip().lower()
+    # Mobile browsers commonly send application/octet-stream (or nothing) for uploads.
+    if (
+        normalized_ct not in ("", "application/octet-stream")
+        and not normalized_ct.startswith(f"{expected_type}/")
+    ):
         raise HTTPException(400, f"El tipo de contenido debe ser {expected_type}/*, se recibió '{content_type}'")
+
+    return ext
+
+
+def validate_upload(content: bytes, filename: str, content_type: str, expected_type: str):
+    ext = validate_upload_metadata(filename, content_type, expected_type)
 
     magic_mime = detect_mime_by_magic(content)
     if magic_mime == "unknown":
-        return
+        raise HTTPException(400, "No se pudo identificar el formato real del archivo")
 
     expected_mime = EXT_TO_MIME.get(ext)
     if expected_mime and magic_mime != expected_mime:
         raise HTTPException(400, f"La extensión '{ext}' no coincide con el formato real del archivo ('{magic_mime}')")
+
+
+def _remove_temp_file(path: Optional[str]):
+    if not path:
+        return
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        logger.warning("No se pudo eliminar el archivo temporal %s: %s", path, exc)
+
+
+async def _stream_upload_to_file(upload: UploadFile, dest, max_size: int, max_size_mb: int) -> bytes:
+    """Write an upload to disk in chunks, enforcing the size limit incrementally.
+
+    Returns the first MAGIC_HEADER_SIZE bytes for content sniffing.
+    """
+    total = 0
+    header = bytearray()
+    while True:
+        chunk = await upload.read(UPLOAD_CHUNK_SIZE)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_size:
+            raise HTTPException(413, f"El archivo excede el tamaño máximo de {max_size_mb}MB")
+        if len(header) < MAGIC_HEADER_SIZE:
+            remaining = MAGIC_HEADER_SIZE - len(header)
+            header.extend(chunk[:remaining])
+        dest.write(chunk)
+    return bytes(header)
+
+
+def _validate_image_file(path: str):
+    from PIL import Image
+
+    Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+    try:
+        with Image.open(path) as img:
+            img.verify()
+        with Image.open(path) as img:
+            width, height = img.size
+    except Exception:
+        raise HTTPException(400, "El archivo de imagen está corrupto o no se puede leer")
+
+    if width <= 0 or height <= 0:
+        raise HTTPException(400, "El archivo de imagen tiene dimensiones inválidas")
+    if width > MAX_IMAGE_DIMENSION or height > MAX_IMAGE_DIMENSION:
+        raise HTTPException(
+            400,
+            f"La imagen excede las dimensiones máximas permitidas ({MAX_IMAGE_DIMENSION}x{MAX_IMAGE_DIMENSION})",
+        )
+    if width * height > MAX_IMAGE_PIXELS:
+        raise HTTPException(400, "La imagen excede el número máximo de píxeles permitido")
 
 
 # =====================================================================
@@ -327,7 +462,7 @@ def run_analysis_task(
         def update_progress(p):
             TASKS[task_id]["progress"] = p
 
-        model_path = os.path.join("models", model_name) if model_name else None
+        model_path = os.path.join(MODELS_DIR, model_name) if model_name else None
         yolo = get_yolo_detector(
             model_size=MODEL_SIZE,
             model_path=model_path,
@@ -548,10 +683,20 @@ async def health():
     except Exception:
         health_status["checks"]["disk"] = "unknown"
 
-    missing = [m for m in AVAILABLE_MODELS if not os.path.exists(os.path.join(MODELS_DIR, m))]
-    health_status["checks"]["models"] = "ok" if not missing else f"missing: {missing}"
-    if missing:
+    catalog = _get_model_catalog()
+    if catalog["models"]:
+        health_status["checks"]["models"] = "ok"
+    else:
+        health_status["checks"]["models"] = "missing: sin modelos OpenVINO listos"
         health_status["status"] = "degraded"
+    if catalog["pending"]:
+        health_status["checks"]["models_pending"] = catalog["pending"]
+    if catalog["stale"]:
+        health_status["checks"]["models_stale"] = catalog["stale"]
+    if catalog["invalid"]:
+        health_status["checks"]["models_invalid"] = [
+            item["name"] for item in catalog["invalid"]
+        ]
 
     status_code = 200 if health_status["status"] == "healthy" else 503
     return JSONResponse(content=health_status, status_code=status_code)
@@ -579,8 +724,8 @@ async def terminal_logs_page():
 
 @app.get("/models")
 async def get_available_models():
-    """Retorna los modelos cargables configurados para el entorno de ejecucion"""
-    return {"models": AVAILABLE_MODELS, "default": DEFAULT_MODEL}
+    """Retorna los modelos OpenVINO usables y el estado del registro."""
+    return _get_model_catalog()
 
 
 @app.get("/config")
@@ -609,61 +754,63 @@ async def analyze_yolo(
 
     safe_filename = os.path.basename(file.filename or "video.mp4")
 
-    temp = tempfile.NamedTemporaryFile(delete=False, suffix=".mp4")
+    # Validate the model before creating any temporary file (BUG-06).
+    selected_model = _resolve_model_selection(model_name)
+
+    ext = validate_upload_metadata(safe_filename, file.content_type or "", "video")
+    temp_path = None
     try:
-        content = await file.read()
-
-        if len(content) > MAX_FILE_SIZE:
-            raise HTTPException(413, f"El archivo excede el tamaño máximo de {MAX_FILE_SIZE_MB}MB")
-
-        validate_upload(content, safe_filename, file.content_type or "", "video")
-
-        temp.write(content)
-        temp.close()
+        temp = tempfile.NamedTemporaryFile(delete=False, suffix=ext)
         temp_path = temp.name
+        with temp:
+            header = await _stream_upload_to_file(file, temp, MAX_FILE_SIZE, MAX_FILE_SIZE_MB)
+
+        validate_upload(header, safe_filename, file.content_type or "", "video")
 
         import cv2
         cap = cv2.VideoCapture(temp_path)
-        if not cap.isOpened():
-            cap.release()
-            raise HTTPException(400, "El archivo de video está corrupto o no se puede leer")
-        cap.release()
-    except HTTPException:
-        temp.close()
         try:
-            os.unlink(temp.name)
-        except:
-            pass
+            if not cap.isOpened():
+                raise HTTPException(400, "El archivo de video está corrupto o no se puede leer")
+        finally:
+            cap.release()
+    except HTTPException:
+        _remove_temp_file(temp_path)
         raise
-    except:
-        temp.close()
+    except Exception:
+        _remove_temp_file(temp_path)
+        logger.error("No se pudo guardar el archivo de video", exc_info=True)
         raise HTTPException(500, "No se pudo guardar el archivo")
-
-    if model_name and model_name not in AVAILABLE_MODELS:
-        raise HTTPException(400, f"El modelo '{model_name}' no está registrado en los modelos disponibles.")
 
     task_id = str(uuid.uuid4())
     output_filename = f"yolo_{task_id}.mp4"
     output_path = os.path.join(VIDEOS_DIR, output_filename)
 
-    TASKS[task_id] = {"status": "queued", "progress": 0, "result": None, "created_at": time.time()}
+    handed_off = False
+    try:
+        TASKS[task_id] = {"status": "queued", "progress": 0, "result": None, "created_at": time.time()}
 
-    background_tasks.add_task(
-        run_analysis_task,
-        task_id,
-        temp_path,
-        output_path,
-        crowd_threshold,
-        confidence,
-        safe_filename,
-        model_name,
-    )
+        background_tasks.add_task(
+            run_analysis_task,
+            task_id,
+            temp_path,
+            output_path,
+            crowd_threshold,
+            confidence,
+            safe_filename,
+            selected_model,
+        )
+        # The background task now owns the temporary file and removes it in its finally block.
+        handed_off = True
 
-    result = {"task_id": task_id}
-    if x_idempotency_key:
-        _store_result(x_idempotency_key, result)
+        result = {"task_id": task_id}
+        if x_idempotency_key:
+            _store_result(x_idempotency_key, result)
 
-    return result
+        return result
+    finally:
+        if not handed_off:
+            _remove_temp_file(temp_path)
 
 
 @app.get("/tasks/{task_id}")
@@ -724,42 +871,29 @@ async def analyze_image(
             return cached
 
     # Validar y resolver que modelo usar
-    selected_model = model_name if model_name else DEFAULT_MODEL
-    if selected_model not in AVAILABLE_MODELS:
-        raise HTTPException(400, f"El modelo '{selected_model}' no está registrado en los modelos disponibles.")
+    selected_model = _resolve_model_selection(model_name)
 
-    model_path = os.path.join("models", selected_model)
+    model_path = os.path.join(MODELS_DIR, selected_model)
 
     safe_filename = os.path.basename(file.filename or "image.jpg")
-    ext = os.path.splitext(safe_filename)[1] or ".jpg"
-    temp_input = tempfile.NamedTemporaryFile(delete=False, suffix=ext)
+    ext = validate_upload_metadata(safe_filename, file.content_type or "", "image")
+    temp_path = None
     try:
-        content = await file.read()
-
-        if len(content) > MAX_FILE_SIZE:
-            raise HTTPException(413, f"El archivo excede el tamaño máximo de {MAX_FILE_SIZE_MB}MB")
-
-        validate_upload(content, safe_filename, file.content_type or "", "image")
-
-        temp_input.write(content)
-        temp_input.close()
+        temp_input = tempfile.NamedTemporaryFile(delete=False, suffix=ext)
         temp_path = temp_input.name
+        with temp_input:
+            header = await _stream_upload_to_file(
+                file, temp_input, MAX_IMAGE_FILE_SIZE, MAX_IMAGE_FILE_SIZE_MB
+            )
 
-        from PIL import Image
-        try:
-            img = Image.open(temp_path)
-            img.verify()
-        except Exception:
-            raise HTTPException(400, "El archivo de imagen está corrupto o no se puede leer")
+        validate_upload(header, safe_filename, file.content_type or "", "image")
+        _validate_image_file(temp_path)
     except HTTPException:
-        temp_input.close()
-        try:
-            os.unlink(temp_input.name)
-        except:
-            pass
+        _remove_temp_file(temp_path)
         raise
-    except:
-        temp_input.close()
+    except Exception:
+        _remove_temp_file(temp_path)
+        logger.error("No se pudo guardar la imagen", exc_info=True)
         raise HTTPException(500, "No se pudo guardar la imagen")
 
     # Configurar rutas de salida fijas
@@ -788,7 +922,11 @@ async def analyze_image(
             )
 
             raw_results = await asyncio.to_thread(
-                detector.process_image, temp_input.name, output_path, confidence
+                detector.process_image,
+                temp_path,
+                output_path,
+                confidence,
+                original_filename=safe_filename,
             )
         finally:
             _image_semaphore.release()
@@ -854,11 +992,7 @@ async def analyze_image(
         }))
         raise HTTPException(500, f"Ocurrió un error. Reporte el código: {error_id}")
     finally:
-        if os.path.exists(temp_input.name):
-            try:
-                os.unlink(temp_input.name)
-            except:
-                pass
+        _remove_temp_file(temp_path)
 
 
 @app.get("/image-history")
@@ -933,7 +1067,7 @@ async def get_combined_history(
     for img in images:
         result.append({
             "id": img["id"],
-            "filename": os.path.basename(img["input_path"]),
+            "filename": img.get("original_filename") or os.path.basename(img["input_path"]),
             "upload_time": img["created_at"],
             "frame_count": None,
             "anomaly_count": 1 if img["is_anomaly"] else 0,
@@ -1104,15 +1238,14 @@ async def start_live_stream(data: dict):
     confidence = data.get("confidence", 0.5)
     model_name = data.get("model_name")
 
-    if model_name and model_name not in AVAILABLE_MODELS:
-        raise HTTPException(400, f"El modelo '{model_name}' no está registrado en los modelos disponibles.")
+    selected_model = _resolve_model_selection(model_name)
 
     if isinstance(source, str) and source.isdigit():
         source = int(source)
 
     stream = create_stream(
         stream_id=stream_id, source=source, crowd_threshold=threshold,
-        confidence=confidence, model_name=model_name,
+        confidence=confidence, model_name=selected_model, device=DEVICE,
     )
 
     success = stream.start()

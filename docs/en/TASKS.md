@@ -1,0 +1,502 @@
+# Tasks — Iris System Detector IA
+
+Operational backlog of the project. The desktop application design (Tauri v2) is in [DESKTOP_DESIGN.md](DESKTOP_DESIGN.md); quality and security findings are in [audits/README.md](audits/README.md).
+
+## How to use this document
+
+- **Source of truth for planned work.** Each task has a stable ID (`TASK-###`) that never changes; only its status changes.
+- **States**: `Now` (in progress; WIP max 3–5), `Next`, `Later`, `Blocked`, `Done`.
+- **Entry rule**: a task does not move to `Now` without acceptance criteria and a verification command.
+- **Update rule**: status is updated in the same PR that resolves the task; when closed, link the PR/commit in the card.
+- **Origin**: audit IDs (`SEC-xx`, `BUG-xx`, `PERF-xx`, etc.) are not duplicated here; if a task touches one, it is noted in `Origin` and the finding keeps its own tracking in the audit.
+- **Detail**: the cards in this document are the complete source for acceptance and verification; the design document explains the rationale.
+
+### Summary
+
+| State | Tasks | Count |
+|---|---|---|
+| `Now` | TASK-002, TASK-003, TASK-004 | 3 |
+| `Next` | TASK-005, TASK-006, TASK-010, TASK-011, TASK-012, TASK-013 | 6 |
+| `Later` | TASK-020, TASK-021, TASK-022, TASK-023, TASK-024, TASK-030 | 6 |
+| `Blocked` | TASK-031 (missing signing certificate) | 1 |
+| `Done` | TASK-001 | 1 |
+| **Total** | | **17** |
+
+### Quick index
+
+| ID | Task | Phase | State | Depends on |
+|---|---|---|---|---|
+| TASK-001 | Create design documentation and backlog | 0 | Done | — |
+| TASK-002 | Environment configuration and decoupled paths | 0 | Now | — |
+| TASK-003 | Worker entrypoint, clean shutdown and stdin watchdog | 0 | Now | TASK-002 |
+| TASK-004 | Startup readiness and model preload | 0 | Now | TASK-002, TASK-003 |
+| TASK-005 | Reproducible sidecar build (Windows/Linux) | 0 | Next | TASK-002, TASK-003, TASK-004 |
+| TASK-006 | Cross-platform camera detection | 0 | Next | TASK-002 |
+| TASK-010 | Tauri v2 scaffold in `desktop/` | 1 | Next | — |
+| TASK-011 | Rust worker supervisor | 1 | Next | TASK-003, TASK-005, TASK-010 |
+| TASK-012 | UI navigation and error states | 1 | Next | TASK-010, TASK-011 |
+| TASK-013 | PoC metrics and go/no-go decision | 1 | Next | TASK-011, TASK-012 |
+| TASK-020 | Windows/Linux installers and CI | 2 | Later | TASK-013 (go) |
+| TASK-021 | User data, migration and diagnostics | 2 | Later | TASK-002, TASK-020 |
+| TASK-022 | Runtime trimming, size and startup | 2 | Later | TASK-005, TASK-013 |
+| TASK-023 | Rust hot-path gate | 2 | Later | TASK-013, TASK-022 |
+| TASK-024 | Tray, auto-start and updater (deferred) | 2 | Later | TASK-020 |
+| TASK-030 | Hybrid remote mode | 3 | Later | `SEC-02`, TASK-012 |
+| TASK-031 | Windows code signing (deferred) | 3 | Blocked | Signing certificate |
+
+---
+
+## Now (WIP ≤ 5)
+
+### TASK-002 — Environment configuration and decoupled paths
+
+| Field | Value |
+|---|---|
+| Phase | 0 |
+| Origin | New (enables sidecar); related `PERF-05` |
+| Size | M |
+| State | Now |
+| Depends on | — |
+| Owner | — |
+
+**Acceptance criteria**
+- Central configuration module reading `IRIS_HOST`, `IRIS_PORT`, `IRIS_DATA_DIR`, `IRIS_MODELS_DIR` and `IRIS_RESOURCE_DIR` with defaults reproducing current behavior (`0.0.0.0:8000` and repo paths when variables are undefined).
+- Configurable `DB_PATH` (currently fixed to `src/storage/` in `src/storage/database.py`).
+- `TEMPLATES_DIR`, `STATIC_DIR`, `VIDEOS_DIR`, `IMAGES_DIR` and `MODELS_DIR` derived from config. With `IRIS_DATA_DIR` set, DB, media, logs and temporaries go there and nothing is written to the repo or `resource_dir`.
+- `/static/videos/<file>` and `/static/images/<file>` URLs are preserved (separate mounts: media from data dir, read-only assets from resources).
+- Video/image deletion validates that the resolved path is inside `<data>/media`; rejects path traversal and legacy paths outside that directory.
+- Mutable directories created on startup; upload temporaries under `<data>/tmp`.
+
+**Verification**
+- `.\venv\Scripts\python.exe -m pytest tests/ -q` (Windows) / `./venv/bin/python -m pytest tests/ -q` (Linux).
+- Start with `IRIS_DATA_DIR=<temp>` and confirm no new files appear in `static/` or `src/storage/`.
+- `docker compose up -d` + `curl http://localhost:8000/health` still works without `IRIS_*` variables.
+- New test: `DELETE /history/{id}` with a tampered path returns an error and does not delete outside `<data>/media`.
+
+### TASK-003 — Worker entrypoint, clean shutdown and stdin watchdog
+
+| Field | Value |
+|---|---|
+| Phase | 0 |
+| Origin | New; related `PERF-01` (does not resolve it) |
+| Size | M |
+| State | Now |
+| Depends on | TASK-002 |
+| Owner | — |
+
+**Acceptance criteria**
+- New thin entrypoint (e.g. `iris_worker.py` at the root) running Uvicorn programmatically: single process, `workers=1`, no `reload` or `debug`, host and port from `IRIS_HOST`/`IRIS_PORT`, `timeout_graceful_shutdown` 5–8 s.
+- `POST /internal/shutdown`: disabled if `IRIS_SESSION_TOKEN` is unset; 401 with wrong token; 202 and clean shutdown (close active streams, release resources, `server.should_exit`) with correct token.
+- Stdin watchdog: on EOF (shell closed the pipe or died) the same clean shutdown is triggered; daemon thread that does not block the event loop.
+- On Linux, `SIGTERM` produces a clean exit with code 0. On Windows, no POSIX signal dependency.
+- Token is never written to logs.
+
+**Verification**
+- Tests: start on a temporary port → `/health` 200; `POST /internal/shutdown` without token (401/404), with token (202) → process exits in < 5 s with code 0.
+- Close the process stdin and confirm exit in < 5 s (Windows and Linux).
+- After shutdown: `Get-Process iris-worker` / `pgrep -af iris-worker` returns nothing.
+- `pytest tests/ -q`.
+
+### TASK-004 — Startup readiness and model preload
+
+| Field | Value |
+|---|---|
+| Phase | 0 |
+| Origin | `PERF-02` |
+| Size | M |
+| State | Now |
+| Depends on | TASK-002, TASK-003 |
+| Owner | — |
+
+**Acceptance criteria**
+- OpenVINO export moved to build/packaging: startup never exports models; if an `*_openvino_model/` folder is missing, the build fails or the model is marked unavailable.
+- Default model preloaded in `lifespan` via `to_thread` (does not block the event loop). Class names loaded without instantiating the full `YOLO(pt)` when the OpenVINO `metadata.yaml` exists.
+- `/health` adds `ready` (bool), `pid` and `api_min`; `ready=true` only when the server accepts traffic and the DB is ok. Missing model/critical disk still return 503 `degraded` with details in `checks`.
+- Contract reflected in `DESKTOP_DESIGN.md` and in [API.md](API.md).
+
+**Verification**
+- Test: removing an `*_openvino_model/` folder does not trigger runtime export; `/health` reports the missing model.
+- Measure time from spawn to `ready=true` on a clean start (used in TASK-013).
+- `pytest tests/ -q` + `/health` tests (200/503).
+
+---
+
+## Next
+
+### TASK-005 — Reproducible sidecar build (Windows and Linux)
+
+| Field | Value |
+|---|---|
+| Phase | 0 |
+| Origin | New; related `PERF-04` |
+| Size | L |
+| State | Next |
+| Depends on | TASK-002, TASK-003, TASK-004 |
+| Owner | — |
+
+**Acceptance criteria**
+- Build script (e.g. `scripts/build_sidecar.ps1` and `.sh`, or a PyInstaller spec in `desktop/`) produces `--onedir` on both OSes.
+- Includes: Python code, `templates/`, read-only static assets (`css/`, `js/`, `fonts/`), pre-exported OpenVINO models, `imageio-ffmpeg` ffmpeg binary, native OpenVINO libraries and model metadata. Excludes: Jupyter/pandas/matplotlib/dev, `venv/`, `.env`, DB, sample media and `build new interface/`.
+- Artifact in `desktop/binaries/` or `dist/` (gitignored); size and startup time recorded in the PR.
+- Smoke test on a clean VM without Python installed: starts with `IRIS_DATA_DIR`, `IRIS_MODELS_DIR` and `IRIS_PORT` and `/health` returns 200.
+- Automated smoke test in CI (at least Linux; Windows in the desktop workflow).
+
+**Verification**
+- Windows: `$env:IRIS_DATA_DIR="$env:TEMP\iris-data"; $env:IRIS_PORT="8765"; .\dist\iris-worker\iris-worker.exe` (indicative name) + `curl.exe -s http://127.0.0.1:8765/health`.
+- Linux: `IRIS_DATA_DIR=/tmp/iris-data IRIS_PORT=8765 ./dist/iris-worker/iris-worker` + `curl -s http://127.0.0.1:8765/health`.
+- VM without Python: starts and does not write to the installation directory.
+- Size: `Get-Item ... | Select Length` / `du -sh dist/`.
+
+### TASK-006 — Cross-platform camera detection
+
+| Field | Value |
+|---|---|
+| Phase | 0 |
+| Origin | `BUG-11` (V4L2 Linux-only), `SEC-05` (event loop blocking) |
+| Size | S |
+| State | Next |
+| Depends on | TASK-002 |
+| Owner | — |
+
+**Acceptance criteria**
+- `detect_cameras` selects backend per OS: `CAP_V4L2` on Linux; `CAP_DSHOW` or `CAP_MSMF` on Windows.
+- Runs off the event loop (`to_thread` or `def` handler) with a bounded timeout; always releases capture handles.
+- `/live/cameras` responds in < 2 s even with no cameras.
+- In remote mode (Phase 3) local enumeration is not used; documented.
+
+**Verification**
+- Tests with a mocked capture backend per OS.
+- Manual: USB webcam detected on Windows; `/dev/video0` on Linux with user in `video` group.
+- `Invoke-RestMethod http://127.0.0.1:8765/live/cameras` / `curl -s http://127.0.0.1:8765/live/cameras`.
+
+### TASK-010 — Tauri v2 scaffold in `desktop/`
+
+| Field | Value |
+|---|---|
+| Phase | 1 |
+| Origin | New |
+| Size | S |
+| State | Next |
+| Depends on | — |
+| Owner | — |
+
+**Acceptance criteria**
+- Structure `desktop/src-tauri/` (Rust crate, `tauri.conf.json`, `capabilities/`, icons) and `desktop/ui/` (local splash).
+- Stable `bundle.identifier` defined; `frontendDist` points to `../ui`; `withGlobalTauri: false`; devtools only in debug.
+- Minimal `capabilities` (`core:default` and essentials); no `shell`/`fs`/`process` permissions for the frontend.
+- `tauri-plugin-single-instance`: second instance focuses the first and exits.
+- `cargo tauri dev` opens the splash; `cargo tauri build` produces a release executable.
+
+**Verification**
+- `cargo install tauri-cli --version "^2" --locked` (once) or `npx @tauri-apps/cli@^2`.
+- `cd desktop/src-tauri && cargo tauri dev` shows the splash; `cargo tauri build` succeeds.
+- Review `desktop/src-tauri/capabilities/*.json` and `tauri.conf.json`.
+- Launch the binary twice: only one window/instance.
+
+### TASK-011 — Rust worker supervisor
+
+| Field | Value |
+|---|---|
+| Phase | 1 |
+| Origin | New |
+| Size | L |
+| State | Next |
+| Depends on | TASK-003, TASK-005, TASK-010 |
+| Owner | — |
+
+**Acceptance criteria**
+- Picks a free port on `127.0.0.1`, generates a random token, resolves paths (`resource_dir`, `app_local_data_dir`), creates the data layout and launches the sidecar (release) or the venv Python (debug, `IRIS_DEV_PYTHON`) with the full `IRIS_*` contract and `cwd=<data>`.
+- No console window on Windows (`CREATE_NO_WINDOW`); stdout/stderr to `<data>/logs/worker.log` with rotation; first error is not lost if the worker dies before opening the port.
+- Waits on `/health`: 200 → "ready" event to the UI; 503 → shows `checks`; 90 s timeout → error.
+- Supervision: if the child dies, backoff 1/2/4 s, max 3 attempts in 5 min; counter resets after 5 min stable; "restarting" state visible; "Retry" button resets counters.
+- Shutdown: `POST /internal/shutdown` with token → close stdin → wait 5–8 s → Job Object / group kill. Never restart during intentional shutdown.
+- Windows: Job Object with `KILL_ON_JOB_CLOSE` assigned to the child. Linux: `process_group(0)` and group kill.
+
+**Verification**
+- Kill worker (`Stop-Process -Name iris-worker -Force` / `kill -9`) → restart and `/health` 200 in ≤ 5 s; UI recovers.
+- Crash loop (e.g. invalid binary path) → stops after 3 attempts and shows error.
+- 20 open/close window cycles → `Get-Process iris-worker` / `pgrep -af iris-worker` empty.
+- `<data>/logs/worker.log` has content after a simulated failure.
+
+### TASK-012 — UI navigation and error states
+
+| Field | Value |
+|---|---|
+| Phase | 1 |
+| Origin | New |
+| Size | M |
+| State | Next |
+| Depends on | TASK-010, TASK-011 |
+| Owner | — |
+
+**Acceptance criteria**
+- Once `ready`, the window navigates to `http://127.0.0.1:<port>/` (`WebviewUrl::External`) and shows the real UI (landing, video, image, live, history, logs).
+- UI states: startup (splash with status), error with detail and actions "Retry", "Open logs", "Copy diagnostics"; indicator when the worker is restarting.
+- Navigation allowlist: only the local worker origin (or the remote host configured in Phase 3); disallowed destinations are blocked or opened in the OS browser if external.
+- `window.open('/static/videos/...')` and `/static/images/...` from `logs.js` work inside the app (same window or trusted Tauri window), without opening a browser.
+- External links (`target="_blank"`) open in the system browser.
+
+**Verification**
+- Manual on Windows and Linux: walk through all 8 views, analyze video and image, open a video from history, check the external contributors link.
+- Simulate worker down at startup: error splash with actions appears; "Retry" starts it again.
+- Confirm remote content (if testing an external URL) has no access to `window.__TAURI__`/IPC.
+
+### TASK-013 — PoC metrics and go/no-go decision
+
+| Field | Value |
+|---|---|
+| Phase | 1 |
+| Origin | New |
+| Size | S |
+| State | Next |
+| Depends on | TASK-011, TASK-012 |
+| Owner | — |
+
+**Acceptance criteria**
+- Reproducible script/checklist recording: cold and warm startup to usable UI, shell+WebView RSS at rest, full stack RSS at rest and under load (1 live stream + 1 video analysis), recovery time, artifact size and 0 orphans after 20 cycles.
+- Comparison against the current baseline (browser + local server) on the same machine.
+- Report in the PR and explicit go/no-go decision against the thresholds in [DESKTOP_DESIGN.md §6.1](DESKTOP_DESIGN.md#61-mvp-gonogo-criteria-task-013); if no-go, reason and next action.
+
+**Verification**
+- Windows (example): sum `WorkingSet64` of `iris-desktop`, `iris-worker` and `msedgewebview2` processes.
+- Linux (example): `ps -o rss= -p $(pgrep -d, -f 'iris-worker|WebKitWebProcess|iris-desktop') | awk '{s+=$1} END {printf "%.0f MB\n", s/1024}'`.
+- Startup timestamps in `shell.log`.
+
+---
+
+## Later
+
+### TASK-020 — Windows and Linux installers + CI
+
+| Field | Value |
+|---|---|
+| Phase | 2 |
+| Origin | New; related `PERF-05` |
+| Size | L |
+| State | Later |
+| Depends on | TASK-013 with go decision |
+| Owner | — |
+
+**Acceptance criteria**
+- GitHub Actions workflow (new, e.g. `.github/workflows/desktop.yml`) with Windows + Ubuntu 22.04 matrix: builds sidecar, runs Tauri build and publishes artifacts.
+- Windows: unsigned x64 NSIS installer; document SmartScreen and publish SHA-256. Linux: x64 `.deb` with declared dependencies (`webkit2gtk-4.1`, GTK, `gstreamer1.0-libav`, required GStreamer plugins); `.rpm`/AppImage optional.
+- Icons, product name, `bundle.identifier` and version aligned with `app.version`.
+- Install/uninstall tested on a clean VM; user data is not deleted on uninstall (or documented).
+- Smoke test: processed H.264 video playback and MJPEG feed on both OSes.
+
+**Verification**
+- `cargo tauri build` locally and in CI; download artifacts.
+- Windows: `Get-Item desktop\src-tauri\target\release\bundle\nsis\*.exe | Select Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}}`.
+- Linux: `dpkg-deb -I <file>.deb` (dependencies) and `du -h <file>.deb`.
+- Clean VM Windows 10/11 and Ubuntu 22.04/24.04: install, open, analyze video, close.
+
+### TASK-021 — User data, migration and diagnostics
+
+| Field | Value |
+|---|---|
+| Phase | 2 |
+| Origin | New |
+| Size | M |
+| State | Later |
+| Depends on | TASK-002, TASK-020 |
+| Owner | — |
+
+**Acceptance criteria**
+- Layout from [DESKTOP_DESIGN.md §4.6](DESKTOP_DESIGN.md#46-data-paths) verified on both OSes; effective path written to `shell.log`.
+- First run creates DB and folders; optional import of an existing DB with prior backup and integrity check (`PRAGMA integrity_check`). Documented in the user manual.
+- Clear warning/error if `IRIS_DATA_DIR` is on OneDrive, a network folder or a non-writable path.
+- "Open data folder" action and log rotation.
+
+**Verification**
+- Windows: `%LOCALAPPDATA%\<identifier>` contains `storage/`, `media/`, `logs/`, `tmp/`.
+- Linux: `${XDG_DATA_HOME:-~/.local/share}/<identifier>` likewise.
+- Unit tests for path resolution and media-root deletion validation.
+
+### TASK-022 — Runtime trimming, size and startup
+
+| Field | Value |
+|---|---|
+| Phase | 2 |
+| Origin | `PERF-04`, `PERF-02` |
+| Size | M |
+| State | Later |
+| Depends on | TASK-005, TASK-013 |
+| Owner | — |
+
+**Acceptance criteria**
+- Separate runtime `requirements` (or PyInstaller exclusion list) without Jupyter, notebooks, matplotlib/seaborn/plotly, pandas/polars, statsmodels or dev tools; remove duplicate OpenCV if applicable.
+- Evaluate whether `torch` can be excluded at runtime once OpenVINO models are pre-exported and `.pt` is not loaded; if not possible, document it.
+- Before/after metrics: installer size, RSS at rest and startup time. Test suite green and all 4 models working.
+
+**Verification**
+- `pytest tests/ -q`; inference smoke with `best.pt`, `gun_detector.pt`, `gun.pt` and `suspicious.pt` (or their OpenVINO equivalents).
+- Compare `du`/`Get-Item` and RSS against TASK-013 values.
+
+### TASK-023 — Rust hot-path gate
+
+| Field | Value |
+|---|---|
+| Phase | 2 |
+| Origin | New (decision gate) |
+| Size | S |
+| State | Later |
+| Depends on | TASK-013, TASK-022 |
+| Owner | — |
+
+**Acceptance criteria**
+- Profiling (CPU/time) that accepts or rejects candidates:
+  1. Serving static assets/media through a Tauri custom protocol instead of FastAPI (only if it is a bottleneck).
+  2. Worker priority/nice from the supervisor (optional).
+  3. MJPEG/fan-out: **do not** move to Rust before fixing `BUG-04` in Python (single capture + latest-frame publish); moving it would require frames over IPC or moving inference too.
+  4. Large uploads: resolve in Python by reading chunks to disk; does not require Rust.
+- Decision documented (short ADR or note in `DESKTOP_DESIGN.md`) with data.
+
+**Verification**
+- Profiling report and PR review.
+- If a candidate is implemented: regression tests and before/after metrics.
+
+### TASK-024 — Tray, auto-start and updater (deferred)
+
+| Field | Value |
+|---|---|
+| Phase | 2 |
+| Origin | New (deferred) |
+| Size | M |
+| State | Later |
+| Depends on | TASK-020 |
+| Owner | — |
+
+**Acceptance criteria (proposal; scope to be defined with product)**
+- Hide to tray while keeping the worker alive; clean explicit quit.
+- Optional per-user auto-start.
+- Signed updater with stable channel and rollback.
+
+**Verification**
+- Manual tests per OS when prioritized.
+
+### TASK-030 — Hybrid remote mode
+
+| Field | Value |
+|---|---|
+| Phase | 3 |
+| Origin | New; depends on `SEC-02` |
+| Size | M |
+| State | Later |
+| Depends on | `SEC-02` resolved, TASK-012 |
+| Owner | — |
+
+**Acceptance criteria**
+- Persistent Local/Remote selector; in Remote no sidecar is launched; HTTPS-only URL (or `localhost`); navigation restricted to the configured host; no Tauri IPC reachable; network/certificate error handling; login per the `SEC-02` mechanism.
+- Document that live cameras in remote mode are the server's.
+
+**Verification**
+- Test with an invalid URL and an invalid certificate.
+- Confirm remote view has no `window.__TAURI__`/IPC.
+- E2E login flow against an authenticated server.
+
+---
+
+## Blocked
+
+### TASK-031 — Windows code signing (deferred)
+
+| Field | Value |
+|---|---|
+| Phase | 3 |
+| Origin | New (deferred) |
+| Size | S |
+| State | Blocked — requires signing certificate (OV/EV) |
+| Depends on | Code signing certificate |
+| Owner | — |
+
+**Acceptance criteria**
+- Signed executables/installer; SmartScreen without unknown publisher warning; signing pipeline documented and protected (CI secrets).
+
+**Verification**
+- Valid `Get-AuthenticodeSignature` on a clean VM.
+
+---
+
+## Done
+
+### TASK-001 — Create design documentation and backlog
+
+| Field | Value |
+|---|---|
+| Phase | 0 |
+| Origin | New (documentation) |
+| Size | S |
+| State | Done |
+| Depends on | — |
+| Owner | — |
+
+**Acceptance criteria**
+- `docs/es/DISENO_ESCRITORIO.md`, `docs/en/DESKTOP_DESIGN.md`, `docs/es/TAREAS.md` and `docs/en/TASKS.md` created with the format and `TASK-001`..`TASK-031` items.
+- Indexes `docs/es/README.md` and `docs/en/README.md` updated; English mirrors in sync.
+- Valid relative links.
+
+**Verification**
+- PR review; check relative links and that both languages list the same tasks.
+
+---
+
+## Related audit tasks (do not duplicate)
+
+These tasks exist in the audit and are **not** marked resolved by the desktop project; they are referenced and may be prioritized in parallel:
+
+- `BUG-04` — Concurrent MJPEG feed over a single capture handle (conceptual prerequisite for TASK-023).
+- `SEC-02` — API without authentication (blocks TASK-030).
+- `PERF-01` — Monolith and event loop blocking (TASK-003/006 avoid adding more blocking, they do not resolve it).
+- `PERF-04` — Bloated `requirements.txt` (TASK-005/022 mitigate it in the desktop build).
+- Uploads up to 300 MB in RAM — to be resolved in Python, outside this plan.
+
+---
+
+## Verification cheat sheet
+
+```powershell
+# Python (Windows)
+.\venv\Scripts\python.exe -m pytest tests/ -q
+
+# Sidecar in development
+$env:IRIS_DATA_DIR="$env:TEMP\iris-data"; $env:IRIS_PORT="8765"
+.\venv\Scripts\python.exe iris_worker.py
+curl.exe -s http://127.0.0.1:8765/health
+
+# RAM metrics (Windows, indicative names)
+$names = 'iris-desktop','iris-worker','msedgewebview2'
+Get-Process -Name $names -ErrorAction SilentlyContinue |
+  Measure-Object WorkingSet64 -Sum |
+  ForEach-Object { '{0:N0} MB' -f ($_.Sum/1MB) }
+
+# Orphans / recovery (Windows)
+Get-Process iris-worker -ErrorAction SilentlyContinue
+Stop-Process -Name iris-worker -Force   # must restart on its own in <= 5 s
+```
+
+```bash
+# Python (Linux)
+./venv/bin/python -m pytest tests/ -q
+
+# Sidecar in development
+IRIS_DATA_DIR=/tmp/iris-data IRIS_PORT=8765 ./venv/bin/python iris_worker.py
+curl -s http://127.0.0.1:8765/health
+
+# RAM metrics (Linux, indicative names)
+ps -o rss= -p $(pgrep -d, -f 'iris-worker|WebKitWebProcess|iris-desktop') \
+  | awk '{s+=$1} END {printf "%.0f MB\n", s/1024}'
+
+# Orphans / recovery (Linux)
+pgrep -af iris-worker
+kill -9 <pid>   # must restart on its own in <= 5 s
+```
+
+```bash
+# Tauri (from desktop/src-tauri)
+cargo tauri dev
+cargo tauri build
+
+# Installer / size
+# Windows: Get-Item desktop\src-tauri\target\release\bundle\nsis\*.exe | Select Name, Length
+# Linux:   du -h desktop/src-tauri/target/release/bundle/deb/*.deb
+```

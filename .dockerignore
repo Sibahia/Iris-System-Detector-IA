@@ -1,24 +1,61 @@
-venv/
-__pycache__/
-*.pyc
-.env
+# Control de versiones, CI y herramientas de agentes
 .git/
 .github/
 .gitignore
-*.md
-LICENSE
-docs/
-tests/
+.claude/
+.opencode/
 .vscode/
 .idea/
+
+# Entornos virtuales, dependencias Node y cachés
+venv/
+.venv/
+env/
 node_modules/
+**/__pycache__/
+**/*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.log
+*.md
+LICENSE
+
+# Frontend: solo se sirve CSS/JS/fuentes ya compilados
 package.json
 package-lock.json
+
+# Configuración local y secretos
+.env
+.env.*
+email_config.json
+anomaly_history.db
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+
+# Medios generados en tiempo de ejecución (la app crea los directorios)
+static/videos/
+static/images/
+static/css/css-respaldo/
+
+# Solo se copian los modelos OpenVINO + model_config.json a la imagen
+models/*.pt
+models/*.onnx
+models/*.torchscript
+models/.model_state/
+models/.staging/
+
+# Material que no forma parte del runtime
+tests/
+docs/
 diagramas/
 build new interface/
-.pytest_cache/
 requirements-old.txt
-requirements-test.txt
 run.sh
 class.py
-.env.example
+pytest.ini
+docker-compose.yml
+Dockerfile
+.dockerignore
