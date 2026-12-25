@@ -1,6 +1,22 @@
 # REST API - Iris System Detector
 
-Version 4.0.0. Base URL: `http://HOST:8000`
+Version 4.0.0. Base URL: `http://HOST:8000` (desktop worker: `http://127.0.0.1:<IRIS_PORT>`).
+
+---
+
+## Authentication (SEC-02)
+
+If `IRIS_API_KEY` or `IRIS_ADMIN_KEY` is set, all routes except `/health`, `/static/*`, `/favicon.ico` and `/internal/shutdown` require credentials:
+
+- `X-API-Key: <key>` header or `Authorization: Bearer <key>`.
+- HTTP Basic (`IRIS_AUTH_USER`, default `iris`; password = key).
+
+Roles:
+- `IRIS_API_KEY` → operator (read, analysis, history, logs).
+- `IRIS_ADMIN_KEY` → administrator (`/configure-email`, `/live/*` and `DELETE`).
+- If only one key is set, it acts with both roles. With no keys the API stays open (local/Docker mode; do not expose to the internet).
+
+Responses: `401` without credentials or invalid key; `403` when an operator key hits an administrator route.
 
 ---
 
@@ -15,15 +31,37 @@ GET /health
 {
   "status": "healthy",
   "version": "4.0.0",
+  "api_min": "1.0",
+  "ready": true,
+  "pid": 1234,
+  "timestamp": "2026-12-25T12:00:00.Z",
   "checks": {
     "database": "ok",
     "disk_free_gb": 78.1,
-    "models": "ok"
+    "models": "ok",
+    "preload": "ok"
   }
 }
 ```
 
-**Response 503:** Service unavailable.
+`ready` is `true` only when the server accepts traffic and the DB is operational (`checks.database == "ok"`). A missing model or disk < 10 % keeps `ready=true` if the DB is fine but returns `503` with `status="degraded"` and details in `checks`. `preload` may be `ok`, `unavailable`, `error` or `disabled` (`IRIS_PRELOAD_MODEL=0`).
+
+**Response 503:** Degraded service; inspect `checks`.
+
+---
+
+## Worker shutdown (desktop)
+
+```
+POST /internal/shutdown
+X-Iris-Session: <IRIS_SESSION_TOKEN>
+```
+
+- If `IRIS_SESSION_TOKEN` is undefined: `404` (disabled).
+- Missing/invalid token: `401`.
+- Valid token: `202` `{"status": "shutting_down"}` and clean shutdown (closes active streams and signals `server.should_exit`).
+
+Also accepts `Authorization: Bearer <token>`. The token is never written to logs.
 
 ---
 
@@ -257,6 +295,8 @@ GET /live/status/{stream_id}
 ```
 GET /live/cameras
 ```
+
+Enumerates local cameras with a per-OS backend (`CAP_V4L2` on Linux, `CAP_DSHOW` on Windows) off the event loop with a response timeout (~1.5 s). Requires administrator role when API auth is enabled. In remote mode (Phase 3) no local enumeration is used: cameras belong to the server.
 
 ---
 

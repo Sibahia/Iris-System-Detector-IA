@@ -25,6 +25,7 @@ static/videos/*.mp4
 static/images/*
 .env
 opencode.json
+.opencode/
 
 # Logs
 *.log
@@ -34,6 +35,12 @@ node_modules/
 
 # Legacy CSS backup
 static/css/css-respaldo/
+
+# Build / sidecar
+build/
+dist/
+desktop/binaries/
+*.spec.bak
 
 # OS
 .DS_Store

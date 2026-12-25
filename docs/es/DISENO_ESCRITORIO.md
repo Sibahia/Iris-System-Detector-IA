@@ -115,7 +115,8 @@ graph TD
 | Venv del sistema | Solo desarrollo | Exige Python instalado; inviable para cliente final |
 
 Reglas de empaquetado:
-- **Construir por SO** (PyInstaller no cross-compila): CI `windows-latest` y `ubuntu-22.04` (compatibilidad glibc amplia).
+- Spec en `desktop/iris_worker.spec` y scripts `scripts/build_sidecar.ps1` (Windows) / `scripts/build_sidecar.sh` (Linux); salida `dist/iris-worker/iris-worker(.exe)` (gitignored). El script falla si algún `*.pt` no tiene su `*_openvino_model/`.
+- **Construir por SO** (PyInstaller no cross-compila): CI `windows-latest` y `ubuntu-22.04` (compatibilidad glibc amplia); job `sidecar-smoke` en Linux valida arranque y apagado.
 - **Modelos OpenVINO pre-exportados en build**, nunca en la primera petición (`PERF-02`). Se copian como recurso read-only y se pasan con `IRIS_MODELS_DIR`.
 - **Contenido del bundle**: código Python, plantillas y estáticos read-only (`css/`, `js/`, `fonts/`), modelos `*_openvino_model/`, `metadata.yaml`, binario ffmpeg de `imageio-ffmpeg` y librerías nativas de OpenVINO.
 - **Hooks a validar**: `ultralytics` (configs/paquetes), `openvino` (librerías nativas), `imageio_ffmpeg` (binario), `cv2`; usar `--collect-all`/hook personalizado donde haga falta y verificar en VM limpia.
@@ -146,7 +147,11 @@ Variables de entorno (contrato mínimo):
 | `IRIS_DATA_DIR` | Sí | Sin definir (rutas actuales del repo) | Raíz de datos mutables |
 | `IRIS_MODELS_DIR` | Sí (recurso read-only) | `<repo>/models` | Modelos disponibles |
 | `IRIS_RESOURCE_DIR` | Opcional (deriva modelos/plantillas/estáticos) | `<repo>` | Recursos read-only |
-| `IRIS_SESSION_TOKEN` | Sí (32 bytes aleatorios en hex/base64) | Sin definir → endpoint de apagado deshabilitado | Autentica `POST /internal/shutdown` y futura auth local |
+| `IRIS_SESSION_TOKEN` | Sí (32 bytes aleatorios en hex/base64) | Sin definir → endpoint de apagado deshabilitado | Autentica `POST /internal/shutdown` |
+| `IRIS_API_KEY` | Recomendada en servidor (operador) | Sin definir → API abierta (solo local/Docker) | Autentica la API (cabecera `X-API-Key`, Bearer o Basic) |
+| `IRIS_ADMIN_KEY` | Recomendada en servidor (admin) | Cae a `IRIS_API_KEY` | Rol admin: `/configure-email`, `/live/*`, `DELETE` |
+| `IRIS_PRELOAD_MODEL` | Opcional (`1`) | `1` | Precarga el modelo por defecto en `lifespan`; `0` la desactiva |
+| `IRIS_STDIN_WATCHDOG` | Opcional (`1`) | `1` | Apagado al recibir EOF de stdin; `0` lo desactiva |
 | `IRIS_LOG_LEVEL` | Opcional | `INFO` | Nivel de log del worker |
 
 Otros ajustes: `PYTHONUNBUFFERED=1`; hilos de OpenVINO/OMP según política de CPU (se evalúa en Fase 2); `DEVICE=cpu` por defecto.
@@ -155,7 +160,7 @@ Endpoints y contrato HTTP:
 
 | Endpoint | Contrato |
 |---|---|
-| `GET /health` | Ya existe: `200` solo si `status=healthy`; `503` si `degraded` (modelo faltante, disco < 10 %, error DB). Devuelve `{status, version, timestamp, checks:{database, disk_free_gb, models}}`. `TASK-004` añade `ready` (bool), `pid`, `api_min`. El supervisor debe mostrar el JSON de error, no reintentar a ciegas. |
+| `GET /health` | Ya existe: `200` solo si `status=healthy`; `503` si `degraded` (modelo faltante, disco < 10 %, error DB). Devuelve `{status, version, timestamp, checks:{database, disk_free_gb, models, preload}}` más `ready` (bool; solo true con servidor aceptando tráfico y DB ok), `pid` y `api_min` (`1.0`). El supervisor debe mostrar el JSON de error, no reintentar a ciegas. |
 | `POST /internal/shutdown` | Nuevo. Requiere `X-Iris-Session: <token>` (o `Authorization: Bearer`). Si `IRIS_SESSION_TOKEN` no está definido, responde 404/403 (deshabilitado). Token incorrecto → 401. Token correcto → 202 y apagado limpio (señalar `server.should_exit`, cerrar Uvicorn). |
 | `--version` del worker (opcional) | Imprimir versión/commit y salir 0; útil para CI y diagnóstico. |
 
@@ -216,10 +221,12 @@ Notas:
 
 ### 4.8 Modo híbrido remoto (Fase 3, diseño)
 
+**Estado de `SEC-02`:** resuelto en aplicación (`src/auth.py`, `IRIS_API_KEY`/`IRIS_ADMIN_KEY`, roles operador/admin; `/health` y estáticos públicos). Un despliegue público debe definir las claves; sin ellas la API mantiene el modo abierto local/Docker.
+
 - Ajuste persistente `connection.mode = local | remote` + `remote.url`.
 - En `remote`: no se lanza sidecar; la ventana navega a la URL remota (HTTPS obligatoria salvo loopback); sin IPC; allowlist limitada a ese origen; timeout y mensaje claro si no hay red.
-- La UI actual no tiene login; el flujo de autenticación depende de `SEC-02`. Hasta entonces el modo remoto solo sería viable en redes de confianza (no recomendado).
-- En remoto, las cámaras de la página de vivo son las del **servidor**, no las del cliente.
+- El flujo de autenticación del visor remoto usará `IRIS_API_KEY` (o el mecanismo de login que se defina sobre `SEC-02`).
+- En remoto, las cámaras de la página de vivo son las del **servidor**, no las del cliente (no se enumera `/live/cameras` local).
 
 ---
 
@@ -247,6 +254,8 @@ Notas:
 ### Fase 0 — Prerrequisitos en Python (sin Tauri)
 Que el backend pueda ejecutarse como worker de escritorio en cualquier ruta, con cierre limpio y readiness real.
 Tareas: `TASK-001`..`TASK-006`. Salida: sidecar ejecutable en Windows y Linux que arranca con `IRIS_*`, responde `/health`, se apaga limpio y no deja huérfanos ni escribe fuera de data dir.
+
+Estado (2026-12-25): `TASK-001`..`TASK-004` y `TASK-006` completadas y verificadas localmente; `TASK-005` con build Windows + smoke local y job CI Linux (pendiente build Linux local y smoke en VM limpia sin Python).
 
 ### Fase 1 — PoC Tauri (go/no-go del shell)
 Tareas: `TASK-010`..`TASK-013`. Salida: app de escritorio mínima que abre la UI real, supervisa el worker y se cierra sin huérfanos, con informe de métricas.

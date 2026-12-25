@@ -5,10 +5,9 @@ Supports: Webcam, USB cameras, iPhone (via apps), IP cameras (RTSP)
 """
 
 import os
+import sys
 import cv2
-import numpy as np
 import time
-import threading
 from typing import Optional, Dict, Any, Generator, Callable
 from collections import deque
 from datetime import datetime
@@ -310,16 +309,43 @@ def list_streams() -> Dict[str, Dict]:
     }
 
 
-def detect_cameras() -> list:
-    """Detect available cameras"""
-    available = []
-    
-    # Check USB cameras (0-9)
-    for i in range(10):
+def stop_all_streams() -> None:
+    """Detiene y elimina todos los streams activos (apagado limpio)."""
+    for stream_id in list(_streams.keys()):
         try:
-            cap = cv2.VideoCapture(i, cv2.CAP_V4L2)
-            if cap.isOpened():
-                # Try to read a frame to confirm it works
+            _streams[stream_id].stop()
+        except Exception:  # noqa: BLE001 - limpieza best-effort
+            logger.exception("Error deteniendo stream %s", stream_id)
+        finally:
+            _streams.pop(stream_id, None)
+
+
+def camera_backend_for_platform(platform_name: Optional[str] = None) -> int:
+    """Backend de captura de cámara local adecuado para el sistema operativo."""
+    system = (platform_name or sys.platform).lower()
+    if system.startswith("linux"):
+        return getattr(cv2, "CAP_V4L2", cv2.CAP_ANY)
+    if system.startswith("win"):
+        return getattr(cv2, "CAP_DSHOW", cv2.CAP_ANY)
+    return cv2.CAP_ANY
+
+
+def detect_cameras(
+    max_devices: int = 10,
+    backend: Optional[int] = None,
+    platform_name: Optional[str] = None,
+) -> list:
+    """Detecta cámaras locales con backend por SO y libera siempre los capturadores."""
+    selected_backend = (
+        camera_backend_for_platform(platform_name) if backend is None else backend
+    )
+    available = []
+
+    for i in range(max_devices):
+        cap = None
+        try:
+            cap = cv2.VideoCapture(i, selected_backend)
+            if cap is not None and cap.isOpened():
                 cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
                 ret, _ = cap.read()
                 if ret:
@@ -328,8 +354,13 @@ def detect_cameras() -> list:
                         "name": f"Camera {i}",
                         "type": "usb"
                     })
-                cap.release()
-        except:
+        except Exception:  # noqa: BLE001 - dispositivo no disponible
             pass
-    
+        finally:
+            if cap is not None:
+                try:
+                    cap.release()
+                except Exception:  # noqa: BLE001
+                    pass
+
     return available

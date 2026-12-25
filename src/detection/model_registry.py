@@ -26,10 +26,12 @@ from .openvino_engine import load_model_metadata
 
 logger = logging.getLogger(__name__)
 
-MODELS_DIR = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    "models",
-)
+try:  # import como paquete (src.detection.model_registry) o top-level
+    from ..config import get_settings as _get_settings
+except ImportError:  # pragma: no cover - ejecución con src/ en sys.path
+    from config import get_settings as _get_settings
+
+MODELS_DIR = str(_get_settings().models_dir)
 EXPORT_DIR_SUFFIX = "_openvino_model"
 STATE_DIR_NAME = ".model_state"
 STAGING_DIR_NAME = ".staging"

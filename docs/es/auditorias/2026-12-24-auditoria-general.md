@@ -8,7 +8,7 @@
 | Alcance | `app.py`, `src/`, `static/js/`, `templates/`, `tests/`, `.github/`, `Dockerfile`, `docker-compose.yml`, `requirements*.txt`, documentación, `opencode.json` y `.claude/` |
 | Método | Revisión estática de código y configuración; inspección de git (ramas, worktrees, `stash`) y de la sesión de Claude asociada al proyecto |
 | Limitaciones | Sin ejecución dinámica, sin pruebas de inferencia real con modelos/GPU y sin pentest. No se ejecutaron tests para no mutar la base de datos ni cachés del entorno local |
-| Estado | **Abierta** — 36 hallazgos: 2 críticos, 12 altos, 17 medios y 5 bajos |
+| Estado | **Remediación en curso** — 36 hallazgos (2 críticos, 12 altos, 17 medios y 5 bajos): 8 resueltos, 13 en progreso y 15 abiertos |
 
 ---
 
@@ -49,7 +49,7 @@ El proyecto tiene una base funcional sólida (FastAPI + YOLO/OpenVINO + SQLite +
 | Campo | Valor |
 |-------|-------|
 | Severidad | 🔴 Crítica |
-| Estado | Abierto |
+| Estado | En progreso — token retirado de `opencode.json` (usa `GITHUB_MCP_TOKEN` del entorno); pendiente revocar/rotar el PAT en GitHub |
 | Evidencia | `opencode.json:10` (token `github_pat_...`, **redactado**) |
 
 **Descripción.** La configuración del MCP de GitHub incluye un Personal Access Token en texto plano dentro del header `Authorization`. El archivo está en `.gitignore` (línea 24) y no aparece en el historial de git, pero el secreto está en claro en disco y accesible a cualquier proceso, herramienta o sesión que lea el archivo.
@@ -66,7 +66,7 @@ El proyecto tiene una base funcional sólida (FastAPI + YOLO/OpenVINO + SQLite +
 | Campo | Valor |
 |-------|-------|
 | Severidad | 🔴 Crítica (con exposición pública) |
-| Estado | Abierto |
+| Estado | Resuelto — autenticación API (operador/admin) y tests 401/403 (`src/auth.py`) |
 | Evidencia | Todas las rutas de `app.py` (p. ej. `app.py:560-590`, `694-706`, `879-910`, `1063-1085`, `1094-1188`); `DEPLOYMENT.md` (Nginx + Let's Encrypt) |
 
 **Descripción.** No existe ningún mecanismo de autenticación en la aplicación: historial, estadísticas, logs, borrado de registros y archivos, configuración de email, inicio/parada de streams y escaneo de cámaras son accesibles para cualquiera que alcance el servidor.
@@ -83,7 +83,7 @@ El proyecto tiene una base funcional sólida (FastAPI + YOLO/OpenVINO + SQLite +
 | Campo | Valor |
 |-------|-------|
 | Severidad | 🟠 Alta |
-| Estado | Abierto |
+| Estado | En progreso — protegido por auth admin; pendiente cuerpo JSON y no persistir contraseña en claro |
 | Evidencia | `app.py:1063-1078`; `src/alerts/email_alerts.py:52-58` |
 
 **Descripción.** El endpoint recibe `sender_password` como query parameter, por lo que queda en la URL, en logs y en el historial del navegador. Después `_save_config` copia la configuración completa (incluida la contraseña) a `email_config.json`, pese al comentario que indica lo contrario. El endpoint no requiere autenticación y puede invocarse mediante un POST simple desde otro sitio (CSRF).
@@ -118,7 +118,7 @@ El proyecto tiene una base funcional sólida (FastAPI + YOLO/OpenVINO + SQLite +
 | Campo | Valor |
 |-------|-------|
 | Severidad | 🟠 Alta |
-| Estado | Abierto |
+| Estado | En progreso — `/live/*` protegido por auth admin y `/live/cameras` fuera del event loop con timeout; pendiente whitelist de `source` |
 | Evidencia | `app.py:1094-1123` (`source` arbitrario), `app.py:1185-1188`; `src/detection/live_stream.py:80-96`, `302-324` |
 
 **Descripción.** `/live/start` acepta cualquier valor de `source` (índice, URL RTSP/HTTP o ruta) y lo entrega a `cv2.VideoCapture`. Sin autenticación, un atacante puede hacer que el servidor intente conectar a hosts/recursos internos. `/live/cameras` escanea 10 dispositivos de forma síncrona con `cv2.CAP_V4L2` (solo Linux) bloqueando el event loop.
@@ -135,7 +135,7 @@ El proyecto tiene una base funcional sólida (FastAPI + YOLO/OpenVINO + SQLite +
 | Campo | Valor |
 |-------|-------|
 | Severidad | 🟠 Alta |
-| Estado | Abierto |
+| Estado | Resuelto — firmas RIFF/WebP/AVI/MOV/MKV/WebM y subida por chunks con límites (tests) |
 | Evidencia | `app.py:112-165`, `612-640`, `735-763` |
 
 **Descripción.**
@@ -157,7 +157,7 @@ El proyecto tiene una base funcional sólida (FastAPI + YOLO/OpenVINO + SQLite +
 | Campo | Valor |
 |-------|-------|
 | Severidad | 🟠 Alta |
-| Estado | Abierto |
+| Estado | Resuelto — `.dockerignore` excluye medios, DB, secretos y artefactos locales |
 | Evidencia | `.dockerignore:1-37`; `Dockerfile:18` (`COPY . .`) |
 
 **Descripción.** `.dockerignore` no excluye `static/videos/*.mp4` (~96 MB), `static/images/*` (~83 MB), `src/storage/anomaly_history.db` (~456 KB con historial), `email_config.json` (si existe), `__pycache__/`, `.claude/`, `.opencode/`, `.pytest_cache/`, `build new interface/` ni `diagramas/`. `COPY . .` los incorpora al contexto y a la imagen.
@@ -185,7 +185,7 @@ El proyecto tiene una base funcional sólida (FastAPI + YOLO/OpenVINO + SQLite +
 | Campo | Valor |
 |-------|-------|
 | Severidad | 🟡 Media |
-| Estado | Abierto |
+| Estado | En progreso — auth protege logs/historial y se respeta `LOG_LEVEL`; pendiente CSP estricta y validación de correlation ID |
 | Evidencia | `app.py:192-228`, `63`, `74`, `222-227` |
 
 **Descripción.**
@@ -291,7 +291,7 @@ El proyecto tiene una base funcional sólida (FastAPI + YOLO/OpenVINO + SQLite +
 | Campo | Valor |
 |-------|-------|
 | Severidad | 🟡 Media |
-| Estado | Abierto |
+| Estado | Resuelto — validación de modelo antes del temporal y limpieza en `finally` (tests) |
 | Evidencia | `app.py:612-623`, `642-643` |
 
 **Descripción.** El endpoint escribe el archivo temporal antes de validar `model_name`; si el modelo no está registrado lanza 400 y no elimina el temporal.
@@ -305,7 +305,7 @@ El proyecto tiene una base funcional sólida (FastAPI + YOLO/OpenVINO + SQLite +
 | Campo | Valor |
 |-------|-------|
 | Severidad | 🟡 Media |
-| Estado | Abierto |
+| Estado | Resuelto — se persiste/devuelve `original_filename` en imágenes |
 | Evidencia | `src/detection/image_detector.py:245`; `app.py:735-761`, `812` |
 
 **Descripción.** `process_image` devuelve `input_path` (el temporal `tmpXXXX.ext`), que se persiste en la columna `input_path` de `images`. Al construir el historial combinado se usa su `basename`, que ya no existe tras borrar el temporal.
@@ -319,7 +319,7 @@ El proyecto tiene una base funcional sólida (FastAPI + YOLO/OpenVINO + SQLite +
 | Campo | Valor |
 |-------|-------|
 | Severidad | 🟡 Media |
-| Estado | Abierto |
+| Estado | Resuelto — rutas de modelos centralizadas en `src/config.py` y `model_registry.MODELS_DIR` |
 | Evidencia | `app.py:96` (`MODELS_DIR` absoluto), `330`, `731`; `src/detection/live_stream.py:273` |
 
 **Descripción.** Algunas rutas usan `os.path.join("models", nombre)` y otras `MODELS_DIR`. Si el proceso se inicia desde otro directorio, las primeras apuntan a un sitio inexistente (y pueden provocar exportaciones en ubicaciones inesperadas).
@@ -331,7 +331,7 @@ El proyecto tiene una base funcional sólida (FastAPI + YOLO/OpenVINO + SQLite +
 | Campo | Valor |
 |-------|-------|
 | Severidad | 🟡 Media |
-| Estado | Abierto |
+| Estado | En progreso — `init_database()` movido al lifespan y DB path configurable; pendientes migraciones versionadas y escritura por frame |
 | Evidencia | `src/storage/database.py:703`, `19-27`, `30-278`, `334-345`, `437-455` |
 
 **Descripción.**
@@ -350,7 +350,7 @@ El proyecto tiene una base funcional sólida (FastAPI + YOLO/OpenVINO + SQLite +
 | Campo | Valor |
 |-------|-------|
 | Severidad | 🟡 Media |
-| Estado | Abierto |
+| Estado | En progreso — `LOG_LEVEL` respetado y host/puerto vía configuración/worker; pendientes locks, idempotencia namespaced y timestamps UTC |
 | Evidencia | `app.py:63`, `74`, `222-227`, `248-300`, `1192` |
 
 **Descripción.**
@@ -367,7 +367,7 @@ El proyecto tiene una base funcional sólida (FastAPI + YOLO/OpenVINO + SQLite +
 | Campo | Valor |
 |-------|-------|
 | Severidad | 🟡 Media |
-| Estado | Abierto |
+| Estado | En progreso — detección de cámaras multiplataforma/fuera del event loop; pendientes opciones FFmpeg por stream, `model_size` y `fps_values` |
 | Evidencia | `src/detection/live_stream.py:85`, `101`, `167`, `309` |
 
 **Descripción.** `os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"]` se modifica globalmente en tiempo de ejecución; `model_size="s"` está fijo; `fps_values` crece sin límite mientras el stream está activo; `detect_cameras` usa `cv2.CAP_V4L2` (solo Linux) y bloquea hasta 10 aperturas.
@@ -412,7 +412,7 @@ El proyecto tiene una base funcional sólida (FastAPI + YOLO/OpenVINO + SQLite +
 | Campo | Valor |
 |-------|-------|
 | Severidad | 🟡 Media |
-| Estado | Abierto |
+| Estado | Resuelto — sin exportación en runtime (`auto_export=False`), nombres de clase desde `metadata.yaml` y precarga en lifespan |
 | Evidencia | `src/detection/yolo_detector.py:69-79`; `src/detection/image_detector.py:27-37`; `src/detection/model_utils.py:26-35` |
 
 **Descripción.** Si no existe `*_openvino_model/`, la exportación se ejecuta en la primera inferencia (bajo lock, minutos). `get_native_class_names_for_model` carga el `.pt` completo con `YOLO(pt_path)` solo para leer los nombres de clase, y se llama en `/record-detail` (cacheado con `lru_cache`, pero sin invalidación ni compartición entre procesos).
@@ -438,7 +438,7 @@ El proyecto tiene una base funcional sólida (FastAPI + YOLO/OpenVINO + SQLite +
 | Campo | Valor |
 |-------|-------|
 | Severidad | 🟡 Media |
-| Estado | Abierto |
+| Estado | Resuelto — `pyproject.toml` con dependencias runtime/dev/export separadas y `uv.lock` |
 | Evidencia | `requirements.txt` (170+ líneas), `requirements-test.txt` |
 
 **Descripción.** El archivo de producción incluye el stack completo de Jupyter (`notebook`, `jupyterlab`, `ipykernel`, `ipywidgets`, etc.), pandas/polars/matplotlib/seaborn/plotly/statsmodels, herramientas de desarrollo (`black`, `flake8`, `pytest`, `pytest-asyncio`) y ambos `opencv-python` y `opencv-python-headless`. `requirements-test.txt` repite dependencias ya presentes.
@@ -452,7 +452,7 @@ El proyecto tiene una base funcional sólida (FastAPI + YOLO/OpenVINO + SQLite +
 | Campo | Valor |
 |-------|-------|
 | Severidad | 🟡 Media |
-| Estado | Abierto |
+| Estado | En progreso — CI alineado a Python 3.12 y modelos pre-exportados; pendiente healthcheck/rotación de logs/compose |
 | Evidencia | `Dockerfile:1-31`; `docker-compose.yml`; `.github/workflows/test_and_build.yaml:10-14` |
 
 **Descripción.**
@@ -484,7 +484,7 @@ El proyecto tiene una base funcional sólida (FastAPI + YOLO/OpenVINO + SQLite +
 | Campo | Valor |
 |-------|-------|
 | Severidad | 🟠 Alta |
-| Estado | Abierto |
+| Estado | En progreso — Python 3.12, actions por SHA, Bandit, `docker build` en PR y concurrencia; pendientes cobertura, ruff y auditoría de dependencias/secretos |
 | Evidencia | `.github/workflows/test_and_build.yaml:1-67` |
 
 **Descripción.**
@@ -501,7 +501,7 @@ El proyecto tiene una base funcional sólida (FastAPI + YOLO/OpenVINO + SQLite +
 | Campo | Valor |
 |-------|-------|
 | Severidad | 🟡 Media |
-| Estado | Abierto |
+| Estado | En progreso — nuevas pruebas de auth, configuración, worker, readiness, cámaras y seguridad de subidas; quedan huecos de frontend/XSS/riesgo |
 | Evidencia | `tests/` (4 archivos, ~48 tests); `tests/conftest.py`; `tests/test_detection.py`; `tests/test_image.py`; `docs/es/TESTING.md` |
 
 **Descripción.**
@@ -516,7 +516,7 @@ El proyecto tiene una base funcional sólida (FastAPI + YOLO/OpenVINO + SQLite +
 | Campo | Valor |
 |-------|-------|
 | Severidad | 🔵 Baja |
-| Estado | Abierto |
+| Estado | En progreso — `pyproject.toml` y lock reproducible; pendiente `.pre-commit-config.yaml` y auditoría periódica |
 | Evidencia | Raíz del repo (sin `.pre-commit-config.yaml`, sin `pyproject.toml`, sin lock de Python) |
 
 **Recomendación.** Añadir `pyproject.toml` (ruff, pytest, cobertura), `.pre-commit-config.yaml` (ruff, fin de línea, detección de secretos), lock reproducible y auditoría periódica de dependencias.
@@ -530,7 +530,7 @@ El proyecto tiene una base funcional sólida (FastAPI + YOLO/OpenVINO + SQLite +
 | Campo | Valor |
 |-------|-------|
 | Severidad | 🟡 Media |
-| Estado | Abierto |
+| Estado | En progreso — TAREAS, auditoría, API y configuración actualizadas; quedan correcciones de docs y código muerto |
 | Evidencia | `docs/es/DESARROLLADOR.md:26`, `50`; `docs/en/DEVELOPER.md:26`, `50`; `docs/es/TESTING.md`; `docs/en/TESTING.md`; `DEPLOYMENT.md:266`; `app.py:183` vs `package.json` |
 
 **Descripción.**
@@ -579,7 +579,7 @@ Ver [`SEC-01`](#sec-01--pat-de-github-hardcodeado-en-opencodejson). El archivo e
 | Campo | Valor |
 |-------|-------|
 | Severidad | 🟡 Media |
-| Estado | Abierto |
+| Estado | En progreso — token fuera de `opencode.json` (placeholder `{env:GITHUB_MCP_TOKEN}`); pendiente esquema V2 compartido sin secretos |
 | Evidencia | `opencode.json:1-14`; `.gitignore:24`; `.opencode/` sin trackear (`plans/mobile-fix.md`, `plans/responsive-fix.md`) |
 
 **Descripción.**
@@ -780,8 +780,22 @@ Notas:
 - [Mantenimiento](../MANTENIMIENTO.md)
 - [English version](../../en/audits/2026-12-24-general-audit.md)
 
+## Seguimiento de remediación (2026-12-25)
+
+Revisión posterior sobre la rama `feature/alejandro` (cambios locales de Fase 0 de escritorio). La evidencia histórica de arriba no se reescribe.
+
+| Fecha | Alcance | Resultado |
+|---|---|---|
+| 2026-12-25 | Fase 0 escritorio + `SEC-01`/`SEC-02` | 8 resueltos (`SEC-02`, `SEC-06`, `SEC-07`, `BUG-06`, `BUG-07`, `BUG-08`, `PERF-02`, `PERF-04`), 13 en progreso y 15 abiertos |
+
+Notas:
+- `SEC-01`: `opencode.json` ya no contiene el PAT (usa `{env:GITHUB_MCP_TOKEN}`). **Acción manual obligatoria:** revocar/rotar el token expuesto en GitHub y exportar `GITHUB_MCP_TOKEN` en el entorno.
+- `SEC-02`: `src/auth.py` añade `IRIS_API_KEY`/`IRIS_ADMIN_KEY` (cabeceras `X-API-Key`, `Authorization: Bearer` o HTTP Basic), roles operador/admin y tests 401/403. En producción debe definirse al menos una clave; sin claves la API queda abierta (compatibilidad local/Docker).
+- Fase 0 implementada y verificada localmente: `TASK-002` (config `IRIS_*`, rutas desacopladas, borrado seguro), `TASK-003` (`iris_worker.py`, `/internal/shutdown`, watchdog de stdin), `TASK-004` (readiness en `/health`, precarga de modelo, sin exportación en runtime) y `TASK-006` (cámaras multiplataforma). `TASK-005` incluye build Windows + smoke local y job CI Linux; queda pendiente la VM limpia y la ejecución del job en CI.
+
 ## Registro de versiones
 
 | Versión | Fecha | Cambio |
 |---------|-------|--------|
 | 1.0 | 2026-12-24 | Versión inicial de la auditoría (`AUD-2026-12-24-01`) |
+| 1.1 | 2026-12-25 | Estados actualizados y seguimiento de remediación de Fase 0 |

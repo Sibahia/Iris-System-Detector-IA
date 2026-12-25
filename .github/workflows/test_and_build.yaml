@@ -81,6 +81,58 @@ jobs:
         cache-from: type=gha
         cache-to: type=gha,mode=max
 
+  sidecar-smoke:
+    needs: unit-tests
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+    - name: Set up Python 3.12
+      uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      with:
+        python-version: "3.12"
+    - name: Set up uv
+      uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+      with:
+        version: "0.12.3"
+        enable-cache: true
+        cache-dependency-glob: "uv.lock"
+    - name: Install dependencies
+      run: uv sync --locked --extra dev
+    - name: Build sidecar (PyInstaller onedir)
+      run: PYTHON="$PWD/.venv/bin/python" bash scripts/build_sidecar.sh
+    - name: Smoke test sidecar
+      env:
+        IRIS_DATA_DIR: /tmp/iris-data
+        IRIS_PORT: "8765"
+        IRIS_PRELOAD_MODEL: "0"
+        IRIS_STDIN_WATCHDOG: "0"
+        IRIS_SESSION_TOKEN: "ci-session-token"
+      run: |
+        set -euo pipefail
+        ./dist/iris-worker/iris-worker > /tmp/iris-worker.log 2>&1 &
+        worker_pid=$!
+        code="000"
+        for _ in $(seq 1 60); do
+          code="$(curl -sS -o /tmp/iris-health.json -w '%{http_code}' http://127.0.0.1:8765/health || true)"
+          if [ "$code" = "200" ] || [ "$code" = "503" ]; then break; fi
+          if ! kill -0 "$worker_pid" 2>/dev/null; then cat /tmp/iris-worker.log; exit 1; fi
+          sleep 0.5
+        done
+        cat /tmp/iris-health.json
+        test "$code" = "200" -o "$code" = "503"
+        python - <<'PY'
+        import json
+        data = json.load(open('/tmp/iris-health.json'))
+        assert data['ready'] is True, data
+        assert data['checks']['database'] == 'ok', data
+        assert data['checks']['models'] == 'ok', data
+        assert data['api_min'] == '1.0', data
+        print('health contract OK')
+        PY
+        curl -fsS -X POST -H "X-Iris-Session: ci-session-token" http://127.0.0.1:8765/internal/shutdown
+        wait "$worker_pid"
+        du -sh dist/iris-worker
+
   integration-tests:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest

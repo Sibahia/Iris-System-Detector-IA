@@ -6,9 +6,9 @@ Apartado dedicado a las auditorías técnicas del proyecto (seguridad, correctit
 
 | ID | Fecha | Documento | Commit auditado | Críticos | Altos | Medios | Bajos | Estado |
 |----|-------|-----------|-----------------|----------|-------|--------|-------|--------|
-| AUD-2026-12-24-01 | 2026-12-24 | [Auditoría general](2026-12-24-auditoria-general.md) | `f317fee` (`feature/alejandro`) | 2 | 12 | 17 | 5 | Abierta — remediación pendiente |
+| AUD-2026-12-24-01 | 2026-12-24 | [Auditoría general](2026-12-24-auditoria-general.md) | `f317fee` (`feature/alejandro`) | 2 | 12 | 17 | 5 | Remediación en curso — 8 resueltos, 13 en progreso, 15 abiertos |
 
-> Estado global: **36 hallazgos abiertos** (2 críticos, 12 altos, 17 medios, 5 bajos). Esta auditoría es de solo lectura: no se modificó código de la aplicación al documentarla.
+> Estado global (2026-12-25): **36 hallazgos** (2 críticos, 12 altos, 17 medios, 5 bajos) — 8 resueltos, 13 en progreso y 15 abiertos. La auditoría original fue de solo lectura; los cambios de estado y su seguimiento están en el documento.
 
 ## Cómo leer una auditoría
 

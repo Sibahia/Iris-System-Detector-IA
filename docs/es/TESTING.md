@@ -32,7 +32,7 @@ uv sync --extra dev --extra export
 uv run --no-sync pytest tests/ -m integration -q -o addopts=""
 ```
 
-Los tests unitarios cubren el registro dinámico (`tests/test_model_registry.py`), la exportación atómica con exportador simulado (`tests/test_model_export.py`), la API de modelos en caliente (`tests/test_dynamic_models_api.py`), la selección de dispositivo/fallback a CPU (`tests/test_device_selection.py`) y la caché de detectores (`tests/test_detector_cache.py`). El test de integración de exportación real se omite automáticamente si no está instalado el extra `export`.
+Los tests unitarios cubren el registro dinámico (`tests/test_model_registry.py`), la exportación atómica con exportador simulado (`tests/test_model_export.py`), la API de modelos en caliente (`tests/test_dynamic_models_api.py`), la selección de dispositivo/fallback a CPU (`tests/test_device_selection.py`), la caché de detectores (`tests/test_detector_cache.py`), la configuración de rutas `IRIS_*` y borrado seguro (`tests/test_config_and_paths.py`), la autenticación/roles (`tests/test_auth.py`), el worker y apagado limpio (`tests/test_worker.py`), la readiness/precarga (`tests/test_readiness.py`) y las cámaras multiplataforma (`tests/test_cameras.py`). `tests/conftest.py` define `IRIS_PRELOAD_MODEL=0` para no compilar modelos reales en la suite; los tests de precarga lo simulan. El test de integración de exportación real se omite automáticamente si no está instalado el extra `export`.
 
 ---
 

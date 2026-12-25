@@ -19,9 +19,11 @@ def is_model_available(model_name: str, models_dir: str | None = None) -> bool:
     return bool(entry and entry.is_usable)
 
 
-def get_native_class_names_for_model(model_name: str) -> list[str]:
+def get_native_class_names_for_model(
+    model_name: str, models_dir: str | None = None
+) -> list[str]:
     """Nombres de clase desde metadata.yaml (sin cargar PyTorch/Ultralytics)."""
-    return read_class_names(model_name)
+    return read_class_names(model_name, models_dir)
 
 
 def compute_class_groups(

@@ -15,11 +15,11 @@ Operational backlog of the project. The desktop application design (Tauri v2) is
 
 | State | Tasks | Count |
 |---|---|---|
-| `Now` | TASK-002, TASK-003, TASK-004 | 3 |
-| `Next` | TASK-005, TASK-006, TASK-010, TASK-011, TASK-012, TASK-013 | 6 |
+| `Now` | TASK-005 | 1 |
+| `Next` | TASK-010, TASK-011, TASK-012, TASK-013 | 4 |
 | `Later` | TASK-020, TASK-021, TASK-022, TASK-023, TASK-024, TASK-030 | 6 |
 | `Blocked` | TASK-031 (missing signing certificate) | 1 |
-| `Done` | TASK-001 | 1 |
+| `Done` | TASK-001, TASK-002, TASK-003, TASK-004, TASK-006 | 5 |
 | **Total** | | **17** |
 
 ### Quick index
@@ -27,11 +27,11 @@ Operational backlog of the project. The desktop application design (Tauri v2) is
 | ID | Task | Phase | State | Depends on |
 |---|---|---|---|---|
 | TASK-001 | Create design documentation and backlog | 0 | Done | — |
-| TASK-002 | Environment configuration and decoupled paths | 0 | Now | — |
-| TASK-003 | Worker entrypoint, clean shutdown and stdin watchdog | 0 | Now | TASK-002 |
-| TASK-004 | Startup readiness and model preload | 0 | Now | TASK-002, TASK-003 |
-| TASK-005 | Reproducible sidecar build (Windows/Linux) | 0 | Next | TASK-002, TASK-003, TASK-004 |
-| TASK-006 | Cross-platform camera detection | 0 | Next | TASK-002 |
+| TASK-002 | Environment configuration and decoupled paths | 0 | Done | — |
+| TASK-003 | Worker entrypoint, clean shutdown and stdin watchdog | 0 | Done | TASK-002 |
+| TASK-004 | Startup readiness and model preload | 0 | Done | TASK-002, TASK-003 |
+| TASK-005 | Reproducible sidecar build (Windows/Linux) | 0 | Now | TASK-002, TASK-003, TASK-004 |
+| TASK-006 | Cross-platform camera detection | 0 | Done | TASK-002 |
 | TASK-010 | Tauri v2 scaffold in `desktop/` | 1 | Next | — |
 | TASK-011 | Rust worker supervisor | 1 | Next | TASK-003, TASK-005, TASK-010 |
 | TASK-012 | UI navigation and error states | 1 | Next | TASK-010, TASK-011 |
@@ -48,81 +48,6 @@ Operational backlog of the project. The desktop application design (Tauri v2) is
 
 ## Now (WIP ≤ 5)
 
-### TASK-002 — Environment configuration and decoupled paths
-
-| Field | Value |
-|---|---|
-| Phase | 0 |
-| Origin | New (enables sidecar); related `PERF-05` |
-| Size | M |
-| State | Now |
-| Depends on | — |
-| Owner | — |
-
-**Acceptance criteria**
-- Central configuration module reading `IRIS_HOST`, `IRIS_PORT`, `IRIS_DATA_DIR`, `IRIS_MODELS_DIR` and `IRIS_RESOURCE_DIR` with defaults reproducing current behavior (`0.0.0.0:8000` and repo paths when variables are undefined).
-- Configurable `DB_PATH` (currently fixed to `src/storage/` in `src/storage/database.py`).
-- `TEMPLATES_DIR`, `STATIC_DIR`, `VIDEOS_DIR`, `IMAGES_DIR` and `MODELS_DIR` derived from config. With `IRIS_DATA_DIR` set, DB, media, logs and temporaries go there and nothing is written to the repo or `resource_dir`.
-- `/static/videos/<file>` and `/static/images/<file>` URLs are preserved (separate mounts: media from data dir, read-only assets from resources).
-- Video/image deletion validates that the resolved path is inside `<data>/media`; rejects path traversal and legacy paths outside that directory.
-- Mutable directories created on startup; upload temporaries under `<data>/tmp`.
-
-**Verification**
-- `.\venv\Scripts\python.exe -m pytest tests/ -q` (Windows) / `./venv/bin/python -m pytest tests/ -q` (Linux).
-- Start with `IRIS_DATA_DIR=<temp>` and confirm no new files appear in `static/` or `src/storage/`.
-- `docker compose up -d` + `curl http://localhost:8000/health` still works without `IRIS_*` variables.
-- New test: `DELETE /history/{id}` with a tampered path returns an error and does not delete outside `<data>/media`.
-
-### TASK-003 — Worker entrypoint, clean shutdown and stdin watchdog
-
-| Field | Value |
-|---|---|
-| Phase | 0 |
-| Origin | New; related `PERF-01` (does not resolve it) |
-| Size | M |
-| State | Now |
-| Depends on | TASK-002 |
-| Owner | — |
-
-**Acceptance criteria**
-- New thin entrypoint (e.g. `iris_worker.py` at the root) running Uvicorn programmatically: single process, `workers=1`, no `reload` or `debug`, host and port from `IRIS_HOST`/`IRIS_PORT`, `timeout_graceful_shutdown` 5–8 s.
-- `POST /internal/shutdown`: disabled if `IRIS_SESSION_TOKEN` is unset; 401 with wrong token; 202 and clean shutdown (close active streams, release resources, `server.should_exit`) with correct token.
-- Stdin watchdog: on EOF (shell closed the pipe or died) the same clean shutdown is triggered; daemon thread that does not block the event loop.
-- On Linux, `SIGTERM` produces a clean exit with code 0. On Windows, no POSIX signal dependency.
-- Token is never written to logs.
-
-**Verification**
-- Tests: start on a temporary port → `/health` 200; `POST /internal/shutdown` without token (401/404), with token (202) → process exits in < 5 s with code 0.
-- Close the process stdin and confirm exit in < 5 s (Windows and Linux).
-- After shutdown: `Get-Process iris-worker` / `pgrep -af iris-worker` returns nothing.
-- `pytest tests/ -q`.
-
-### TASK-004 — Startup readiness and model preload
-
-| Field | Value |
-|---|---|
-| Phase | 0 |
-| Origin | `PERF-02` |
-| Size | M |
-| State | Now |
-| Depends on | TASK-002, TASK-003 |
-| Owner | — |
-
-**Acceptance criteria**
-- OpenVINO export moved to build/packaging: startup never exports models; if an `*_openvino_model/` folder is missing, the build fails or the model is marked unavailable.
-- Default model preloaded in `lifespan` via `to_thread` (does not block the event loop). Class names loaded without instantiating the full `YOLO(pt)` when the OpenVINO `metadata.yaml` exists.
-- `/health` adds `ready` (bool), `pid` and `api_min`; `ready=true` only when the server accepts traffic and the DB is ok. Missing model/critical disk still return 503 `degraded` with details in `checks`.
-- Contract reflected in `DESKTOP_DESIGN.md` and in [API.md](API.md).
-
-**Verification**
-- Test: removing an `*_openvino_model/` folder does not trigger runtime export; `/health` reports the missing model.
-- Measure time from spawn to `ready=true` on a clean start (used in TASK-013).
-- `pytest tests/ -q` + `/health` tests (200/503).
-
----
-
-## Next
-
 ### TASK-005 — Reproducible sidecar build (Windows and Linux)
 
 | Field | Value |
@@ -130,9 +55,10 @@ Operational backlog of the project. The desktop application design (Tauri v2) is
 | Phase | 0 |
 | Origin | New; related `PERF-04` |
 | Size | L |
-| State | Next |
+| State | Now |
 | Depends on | TASK-002, TASK-003, TASK-004 |
 | Owner | — |
+| Verification | 2026-12-25 — Windows build OK (`dist/iris-worker/iris-worker.exe`, 683.8 MB); smoke with `/health` (`ready=true`, `preload=ok`), `/` 200, `/static/css/custom.css` 200 and shutdown 202/code 0. Linux CI (`sidecar-smoke` in PR #24, run 51848708406) green: `dist/iris-worker` artifact 783 MB, `/health` `ready=true` with `database=ok` and `models=ok`, shutdown OK. Pending: local Linux build, startup time measurement and clean-VM smoke without Python. |
 
 **Acceptance criteria**
 - Build script (e.g. `scripts/build_sidecar.ps1` and `.sh`, or a PyInstaller spec in `desktop/`) produces `--onedir` on both OSes.
@@ -147,27 +73,9 @@ Operational backlog of the project. The desktop application design (Tauri v2) is
 - VM without Python: starts and does not write to the installation directory.
 - Size: `Get-Item ... | Select Length` / `du -sh dist/`.
 
-### TASK-006 — Cross-platform camera detection
+---
 
-| Field | Value |
-|---|---|
-| Phase | 0 |
-| Origin | `BUG-11` (V4L2 Linux-only), `SEC-05` (event loop blocking) |
-| Size | S |
-| State | Next |
-| Depends on | TASK-002 |
-| Owner | — |
-
-**Acceptance criteria**
-- `detect_cameras` selects backend per OS: `CAP_V4L2` on Linux; `CAP_DSHOW` or `CAP_MSMF` on Windows.
-- Runs off the event loop (`to_thread` or `def` handler) with a bounded timeout; always releases capture handles.
-- `/live/cameras` responds in < 2 s even with no cameras.
-- In remote mode (Phase 3) local enumeration is not used; documented.
-
-**Verification**
-- Tests with a mocked capture backend per OS.
-- Manual: USB webcam detected on Windows; `/dev/video0` on Linux with user in `video` group.
-- `Invoke-RestMethod http://127.0.0.1:8765/live/cameras` / `curl -s http://127.0.0.1:8765/live/cameras`.
+## Next
 
 ### TASK-010 — Tauri v2 scaffold in `desktop/`
 
@@ -438,6 +346,103 @@ Operational backlog of the project. The desktop application design (Tauri v2) is
 **Verification**
 - PR review; check relative links and that both languages list the same tasks.
 
+### TASK-002 — Environment configuration and decoupled paths
+
+| Field | Value |
+|---|---|
+| Phase | 0 |
+| Origin | New (enables sidecar); related `PERF-05` |
+| Size | M |
+| State | Done |
+| Depends on | — |
+| Owner | — |
+| Verification | 2026-12-25 — `pytest tests/test_config_and_paths.py`; isolated `IRIS_DATA_DIR` startup and safe deletion tested. PR #24 (https://github.com/Sibahia/Iris-System-Detector-IA/pull/24), commit a7e9e0f; CI checks green. |
+
+**Acceptance criteria**
+- Central configuration module reading `IRIS_HOST`, `IRIS_PORT`, `IRIS_DATA_DIR`, `IRIS_MODELS_DIR` and `IRIS_RESOURCE_DIR` with defaults reproducing current behavior (`0.0.0.0:8000` and repo paths when variables are undefined).
+- Configurable `DB_PATH` (currently fixed to `src/storage/` in `src/storage/database.py`).
+- `TEMPLATES_DIR`, `STATIC_DIR`, `VIDEOS_DIR`, `IMAGES_DIR` and `MODELS_DIR` derived from config. With `IRIS_DATA_DIR` set, DB, media, logs and temporaries go there and nothing is written to the repo or `resource_dir`.
+- `/static/videos/<file>` and `/static/images/<file>` URLs are preserved (separate mounts: media from data dir, read-only assets from resources).
+- Video/image deletion validates that the resolved path is inside `<data>/media`; rejects path traversal and legacy paths outside that directory.
+- Mutable directories created on startup; upload temporaries under `<data>/tmp`.
+
+**Verification**
+- `.\venv\Scripts\python.exe -m pytest tests/ -q` (Windows) / `./venv/bin/python -m pytest tests/ -q` (Linux).
+- Start with `IRIS_DATA_DIR=<temp>` and confirm no new files appear in `static/` or `src/storage/`.
+- `docker compose up -d` + `curl http://localhost:8000/health` still works without `IRIS_*` variables.
+- New test: `DELETE /history/{id}` with a tampered path returns an error and does not delete outside `<data>/media`.
+
+### TASK-003 — Worker entrypoint, clean shutdown and stdin watchdog
+
+| Field | Value |
+|---|---|
+| Phase | 0 |
+| Origin | New; related `PERF-01` (does not resolve it) |
+| Size | M |
+| State | Done |
+| Depends on | TASK-002 |
+| Owner | — |
+| Verification | 2026-12-25 — `pytest tests/test_worker.py`: health, `/internal/shutdown` (401/404/202) and stdin EOF exit 0 in < 5 s. PR #24 (https://github.com/Sibahia/Iris-System-Detector-IA/pull/24), commit a7e9e0f; CI checks green. |
+
+**Acceptance criteria**
+- New thin entrypoint (e.g. `iris_worker.py` at the root) running Uvicorn programmatically: single process, `workers=1`, no `reload` or `debug`, host and port from `IRIS_HOST`/`IRIS_PORT`, `timeout_graceful_shutdown` 5–8 s.
+- `POST /internal/shutdown`: disabled if `IRIS_SESSION_TOKEN` is unset; 401 with wrong token; 202 and clean shutdown (close active streams, release resources, `server.should_exit`) with correct token.
+- Stdin watchdog: on EOF (shell closed the pipe or died) the same clean shutdown is triggered; daemon thread that does not block the event loop.
+- On Linux, `SIGTERM` produces a clean exit with code 0. On Windows, no POSIX signal dependency.
+- Token is never written to logs.
+
+**Verification**
+- Tests: start on a temporary port → `/health` 200; `POST /internal/shutdown` without token (401/404), with token (202) → process exits in < 5 s with code 0.
+- Close the process stdin and confirm exit in < 5 s (Windows and Linux).
+- After shutdown: `Get-Process iris-worker` / `pgrep -af iris-worker` returns nothing.
+- `pytest tests/ -q`.
+
+### TASK-004 — Startup readiness and model preload
+
+| Field | Value |
+|---|---|
+| Phase | 0 |
+| Origin | `PERF-02` |
+| Size | M |
+| State | Done |
+| Depends on | TASK-002, TASK-003 |
+| Owner | — |
+| Verification | 2026-12-25 — `pytest tests/test_readiness.py`; `/health` with `ready/pid/api_min`, preload and no runtime export tested. PR #24 (https://github.com/Sibahia/Iris-System-Detector-IA/pull/24), commit a7e9e0f; CI checks green. |
+
+**Acceptance criteria**
+- OpenVINO export moved to build/packaging: startup never exports models; if an `*_openvino_model/` folder is missing, the build fails or the model is marked unavailable.
+- Default model preloaded in `lifespan` via `to_thread` (does not block the event loop). Class names loaded without instantiating the full `YOLO(pt)` when the OpenVINO `metadata.yaml` exists.
+- `/health` adds `ready` (bool), `pid` and `api_min`; `ready=true` only when the server accepts traffic and the DB is ok. Missing model/critical disk still return 503 `degraded` with details in `checks`.
+- Contract reflected in `DESKTOP_DESIGN.md` and in [API.md](API.md).
+
+**Verification**
+- Test: removing an `*_openvino_model/` folder does not trigger runtime export; `/health` reports the missing model.
+- Measure time from spawn to `ready=true` on a clean start (used in TASK-013).
+- `pytest tests/ -q` + `/health` tests (200/503).
+
+### TASK-006 — Cross-platform camera detection
+
+| Field | Value |
+|---|---|
+| Phase | 0 |
+| Origin | `BUG-11` (V4L2 Linux-only), `SEC-05` (event loop blocking) |
+| Size | S |
+| State | Done |
+| Depends on | TASK-002 |
+| Owner | — |
+| Verification | 2026-12-25 — `pytest tests/test_cameras.py` (per-OS backend mocked, capture release, endpoint timeout); no physical webcam in this environment. PR #24 (https://github.com/Sibahia/Iris-System-Detector-IA/pull/24), commit a7e9e0f; CI checks green. |
+
+**Acceptance criteria**
+- `detect_cameras` selects backend per OS: `CAP_V4L2` on Linux; `CAP_DSHOW` or `CAP_MSMF` on Windows.
+- Runs off the event loop (`to_thread` or `def` handler) with a bounded timeout; always releases capture handles.
+- `/live/cameras` responds in < 2 s even with no cameras.
+- In remote mode (Phase 3) local enumeration is not used; documented.
+
+**Verification**
+- Tests with a mocked capture backend per OS.
+- Manual: USB webcam detected on Windows; `/dev/video0` on Linux with user in `video` group.
+- `Invoke-RestMethod http://127.0.0.1:8765/live/cameras` / `curl -s http://127.0.0.1:8765/live/cameras`.
+
 ---
 
 ## Related audit tasks (do not duplicate)
@@ -445,7 +450,7 @@ Operational backlog of the project. The desktop application design (Tauri v2) is
 These tasks exist in the audit and are **not** marked resolved by the desktop project; they are referenced and may be prioritized in parallel:
 
 - `BUG-04` — Concurrent MJPEG feed over a single capture handle (conceptual prerequisite for TASK-023).
-- `SEC-02` — API without authentication (blocks TASK-030).
+- `SEC-02` — API without authentication: **resolved** in `src/auth.py` (operator/admin roles); unblocks TASK-030.
 - `PERF-01` — Monolith and event loop blocking (TASK-003/006 avoid adding more blocking, they do not resolve it).
 - `PERF-04` — Bloated `requirements.txt` (TASK-005/022 mitigate it in the desktop build).
 - Uploads up to 300 MB in RAM — to be resolved in Python, outside this plan.

@@ -8,13 +8,25 @@ and filtering of past anomaly detection results.
 
 import sqlite3
 import os
-from datetime import datetime
 from typing import List, Dict, Any, Optional
 import json
 
+try:  # import como paquete (src.storage.database) o módulo top-level
+    from ..config import get_settings as _get_settings
+except ImportError:  # pragma: no cover - ejecución con src/ en sys.path
+    from config import get_settings as _get_settings
+
+
+def _default_db_path() -> str:
+    configured = os.getenv("IRIS_DB_PATH", "").strip()
+    if configured:
+        return configured
+    return str(_get_settings().db_path)
+
+
 # Database file path (override with IRIS_DB_PATH for isolated tests/environments)
-_DEFAULT_DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'anomaly_history.db')
-DB_PATH = os.getenv("IRIS_DB_PATH") or _DEFAULT_DB_PATH
+_DEFAULT_DB_PATH = _default_db_path()
+DB_PATH = _DEFAULT_DB_PATH
 
 
 def get_connection():
@@ -714,7 +726,3 @@ def get_statistics() -> Dict[str, Any]:
     conn.close()
     
     return {**video_stats, **image_stats}
-
-
-# Initialize database on import
-init_database()
