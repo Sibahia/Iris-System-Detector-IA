@@ -1,12 +1,9 @@
 import io
 import pytest
-from fastapi.testclient import TestClient
 from PIL import Image
 from unittest.mock import MagicMock, patch
 
 from app import app, AVAILABLE_MODELS, DEFAULT_MODEL
-
-client = TestClient(app)
 
 class TestImageDetectionAPI:
 
@@ -49,7 +46,7 @@ class TestImageDetectionAPI:
 
     @patch("app.save_image_analysis")
     @patch("detection.image_detector.get_image_detector")
-    def test_analyze_image_endpoint_success(self, mock_get_detector, mock_save_db, mock_image_file, mock_detector_success_normal):
+    def test_analyze_image_endpoint_success(self, mock_get_detector, mock_save_db, mock_image_file, mock_detector_success_normal, client):
         """Prueba que el endpoint /analyze-image procese una imagen válida correctamente"""
         
         mock_detector_instance = MagicMock()
@@ -74,7 +71,7 @@ class TestImageDetectionAPI:
 
     @patch("app.save_image_analysis")
     @patch("detection.image_detector.get_image_detector")
-    def test_analyze_image_endpoint_critical_risk(self, mock_get_detector, mock_save_db, mock_image_file, mock_detector_success_critical):
+    def test_analyze_image_endpoint_critical_risk(self, mock_get_detector, mock_save_db, mock_image_file, mock_detector_success_critical, client):
         """Prueba que calcule riesgo progresivo según severidad de armas"""
         
         mock_detector_instance = MagicMock()
@@ -93,7 +90,7 @@ class TestImageDetectionAPI:
         assert json_data["risk_level"] == "alto"
         assert json_data["risk_percentage"] == 76
 
-    def test_analyze_image_invalid_file_type(self):
+    def test_analyze_image_invalid_file_type(self, client):
         """Prueba que el sistema rechace archivos que no sean imágenes"""
         bad_file = ("test.mp4", b"fake_video_data", "video/mp4")
         
@@ -102,7 +99,7 @@ class TestImageDetectionAPI:
         assert response.status_code == 400
         assert "no está permitida" in response.json()["detail"]
 
-    def test_analyze_image_unregistered_model(self, mock_image_file):
+    def test_analyze_image_unregistered_model(self, mock_image_file, client):
         """Prueba que falle con un error 400 si se solicita un modelo no registrado"""
         response = client.post(
             "/analyze-image",

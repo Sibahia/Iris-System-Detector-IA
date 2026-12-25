@@ -100,6 +100,7 @@ class TestStart:
 
     @patch("src.detection.live_stream.cv2")
     def test_start_with_string_source_sets_env(self, mock_cv2, monkeypatch):
+        monkeypatch.delenv("OPENCV_FFMPEG_CAPTURE_OPTIONS", raising=False)
         mock_cap = MagicMock()
         mock_cap.isOpened.return_value = True
         mock_cv2.VideoCapture.return_value = mock_cap
