@@ -10,8 +10,10 @@ Copy `.env.example` to `.env` and adjust values.
 |----------|---------|-------------|
 | `MODEL_SIZE` | `s` | Model size: `n`, `s`, `m`, `l`, `x` |
 | `MODEL_NAME` | `best.pt` | Default model |
-| `AVAILABLE_MODELS` | `best.pt,gun_detector.pt,gun.pt,suspicious.pt` | Available models (comma-separated) |
-| `DEVICE` | `cpu` | Inference device: `cpu`, `cuda`, `mps` |
+| `AVAILABLE_MODELS` | `best.pt,gun_detector.pt,gun.pt,suspicious.pt` | Preferred order/list of models; with auto-discovery every valid discovered model is also loaded |
+| `MODELS_AUTO_DISCOVERY` | `true` | Automatically discover valid OpenVINO models in `models/`; `false` restricts to `AVAILABLE_MODELS` |
+| `MODEL_CACHE_SIZE` | `2` | Maximum compiled detectors kept in memory (LRU) |
+| `DEVICE` | `cpu` | OpenVINO device: `cpu` (recommended), `auto`, `gpu` (compatible Intel GPU only) |
 | `CONFIDENCE_THRESHOLD` | `0.5` | Confidence threshold |
 | `CROWD_THRESHOLD` | `5` | Person count for crowd alert |
 | `LOITER_THRESHOLD` | `10.0` | Seconds before loitering alert |
@@ -39,6 +41,8 @@ Copy `.env.example` to `.env` and adjust values.
 
 ## Available Models
 
+The registry scans `models/` on each request: any valid `*_openvino_model/` folder appears in `/models` without restarting. `.pt` files without an export are `pending`; `.pt` files with a valid export are served through OpenVINO. See the model section in the README for exporting with `scripts/export_openvino.py` or `--watch`.
+
 ### best.pt
 General threat detection model. Classes: `weapon`, `person`.
 
@@ -55,7 +59,7 @@ Most detailed model. Classes: `person`, `police`, `prisoner`, `armed_person`, `b
 
 ## Model Configuration
 
-`models/model_config.json` defines `class_groups` and `anomaly_map` for each model.
+`models/model_config.json` defines `class_groups` and `anomaly_map` for each model. If a model has no entry, the system generates an automatic keyword-based configuration from `metadata.yaml` (person, weapon, armed person, behaviors, etc.); manual entries always take priority.
 
 ### Structure
 

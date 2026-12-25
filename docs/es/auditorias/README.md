@@ -1,0 +1,63 @@
+# Auditorías — Iris System Detector IA
+
+Apartado dedicado a las auditorías técnicas del proyecto (seguridad, correctitud, rendimiento, CI/CD, documentación y entorno de desarrollo). Cada auditoría es un documento fechado con hallazgos identificados de forma estable para poder darles seguimiento.
+
+## Índice de auditorías
+
+| ID | Fecha | Documento | Commit auditado | Críticos | Altos | Medios | Bajos | Estado |
+|----|-------|-----------|-----------------|----------|-------|--------|-------|--------|
+| AUD-2026-12-24-01 | 2026-12-24 | [Auditoría general](2026-12-24-auditoria-general.md) | `f317fee` (`feature/alejandro`) | 2 | 12 | 17 | 5 | Abierta — remediación pendiente |
+
+> Estado global: **36 hallazgos abiertos** (2 críticos, 12 altos, 17 medios, 5 bajos). Esta auditoría es de solo lectura: no se modificó código de la aplicación al documentarla.
+
+## Cómo leer una auditoría
+
+Cada hallazgo tiene:
+
+- **ID estable** con prefijo por categoría (`SEC`, `BUG`, `PERF`, `CI`, `DOC`, `OPEN`, `OPS`). El ID no cambia cuando se corrige el hallazgo; solo cambia su estado.
+- **Severidad**: 🔴 Crítica · 🟠 Alta · 🟡 Media · 🔵 Baja.
+- **Estado**: `Abierto`, `En progreso`, `Resuelto`, `Riesgo aceptado`.
+- **Evidencia**: rutas y líneas del commit auditado (`archivo:línea`).
+- **Impacto** y **recomendación** concreta.
+
+La evidencia histórica no se reescribe: si el código cambia, se actualiza el estado y se añade una nota en la sección de seguimiento del documento o en una nueva auditoría.
+
+## Categorías
+
+| Prefijo | Área |
+|---------|------|
+| `SEC` | Seguridad (secretos, autenticación, XSS, SSRF, validación de entradas, configuración de despliegue) |
+| `BUG` | Correctitud funcional y de datos |
+| `PERF` | Rendimiento, arquitectura y mantenibilidad |
+| `CI` | Integración continua, tests y calidad |
+| `DOC` | Documentación y limpieza del repositorio |
+| `OPEN` | Entorno de desarrollo OpenCode |
+| `OPS` | Operación, despliegue y artefactos locales |
+
+## Antecedentes revisados (`.claude`)
+
+Antes de publicar esta auditoría se revisó la carpeta `.claude/` del proyecto, el historial de git y las sesiones de Claude asociadas:
+
+- **No existía una auditoría previa** en el repositorio ni en `.claude/`.
+- `.claude/worktrees/project-structure-analysis-e2a222` es un **worktree antiguo de Claude Code** (~204 MB) en la rama `ai/project-structure-analysis-e2a222`, que apunta a `main` (`269d00e`). Esa rama está por detrás y difiere de `feature/alejandro` (`f317fee`) porque `main` revirtió el PR #20. El worktree está ignorado solo en local por `.git/info/exclude:7`, no por `.gitignore`.
+- En `~/.claude/projects/` existe una sesión titulada **“Análisis de estructura del proyecto”** (12 oct 2026) que generó un artifact online llamado *“Iris System Detector IA - Estructura del proyecto”*. Era un documento descriptivo de estructura (no una auditoría), no está guardado en el repo y analizó la versión de `main`, no la rama actual. Terminó con una pregunta pendiente sobre `build new interface/`.
+- `stash@{0}` solo contiene un cambio de una línea en `README.md`; no es una auditoría.
+
+Esto queda registrado como hallazgo `OPS-01` en la [Auditoría general](2026-12-24-auditoria-general.md#ops-01--worktree-obsoleto-en-claude).
+
+## Cómo añadir una nueva auditoría
+
+1. Copia [plantilla.md](plantilla.md) a `docs/es/auditorias/YYYY-MM-DD-tema.md` (y su espejo en `docs/en/audits/`).
+2. Rellena la cabecera con fecha, commit auditado, alcance, método y limitaciones.
+3. Asigna IDs nuevos (no reutilices IDs de auditorías anteriores) y enlaza cada hallazgo con su evidencia.
+4. Añade la fila correspondiente a la tabla de este índice y a `docs/en/audits/README.md`.
+5. Actualiza los estados de hallazgos anteriores si corresponde.
+6. **Nunca** incluyas secretos reales: tokens, contraseñas o claves deben aparecer redactados como `<REDACTADO>`.
+
+## Documentación relacionada
+
+- [Documentación en español](../README.md)
+- [Guía del desarrollador](../DESARROLLADOR.md)
+- [Testing](../TESTING.md)
+- [Mantenimiento](../MANTENIMIENTO.md)
+- [Auditoría en inglés](../../en/audits/README.md)

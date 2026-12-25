@@ -72,7 +72,7 @@ Dirígete a la interfaz web de GitHub y abre un Pull Request hacia la rama main.
 
 Asegúrate de que tu entorno de desarrollo local coincida con las dependencias oficiales del entorno de ejecución automatizado:
 
-- Lenguaje: Python 3.14+
+- Lenguaje: Python 3.12+ (entorno gestionado con `uv sync --extra dev`)
 
 - Framework de Testing: pytest 9.0+ con plugins para operaciones asíncronas (pytest-asyncio).
 

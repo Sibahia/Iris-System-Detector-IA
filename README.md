@@ -248,7 +248,8 @@ La base de datos SQLite (`anomaly_history.db`) consta de 4 tablas:
 
 Antes de comenzar, asegúrate de cumplir con los siguientes requerimientos en tu entorno local:
 
-- **Python**: 3.10 o superior
+- **Python**: 3.12 o superior
+- **uv**: gestor de dependencias y entornos (recomendado)
 - **Operating System**: Windows 10+ / Ubuntu 22.04 / macOS 12+
 - **RAM**: 8 GB mínimo (16 GB recomendado)
 - **Storage**: Al menos 10 GB de espacio libre (para dependencias y modelos)
@@ -263,38 +264,58 @@ Sigue estos pasos en tu terminal para clonar el proyecto y preparar tu entorno d
    cd Iris-System-Detector-IA
    ```
 
-2. **Crear el entorno virtual (Altamente recomendado)**
-    ```bash
-    python -m venv venv
-    ```
+2. **Crear el entorno e instalar dependencias**
+   ```bash
+   uv sync
+   ```
+   `uv` crea automáticamente `.venv` a partir de `pyproject.toml` y `uv.lock`. El runtime solo instala lo necesario (FastAPI, OpenCV, OpenVINO, etc.); no descarga Jupyter, pandas, herramientas de desarrollo ni PyTorch/CUDA.
 
-    - **Activar en Linux/macOS:**
-        ```bash
-        source venv/bin/activate
-        ```
+   Para desarrollo y tests:
+   ```bash
+   uv sync --extra dev
+   ```
 
-    - **Activar en Windows:**
-        ```bash
-        .\venv\Scripts\Activate.ps1
-        ```
+   Nota: la primera instalación descarga OpenVINO y el runtime de inferencia, por lo que puede tardar unos minutos. Las siguientes instalaciones reutilizan la caché de `uv` y son mucho más rápidas.
 
-3. **Instalar las dependencias**
-    ```powershell
-    pip install -r requirements.txt
+   Si vas a exportar un modelo `.pt` nuevo a OpenVINO:
+   ```bash
+   # Un modelo concreto
+   uv run --extra export python scripts/export_openvino.py models/mi_modelo.pt
+   # Todos los .pt de models/ (omite los que ya estén actualizados)
+   uv run --extra export python scripts/export_openvino.py --all
+   # Exportador automático: vigila models/ y convierte los .pt nuevos o modificados
+   uv run --extra export python scripts/export_openvino.py --watch
+   ```
+   El extra `export` instala Ultralytics y PyTorch CPU-only; no es necesario para servir modelos ya exportados. La conversión se publica de forma atómica y el runtime la detecta sin reiniciar.
 
-    Nota: La primera instalación puede tardar unos minutos mientras descarga librerías pesadas como OpenVINO o parches de procesamiento de video.
-    ```
+### Agregar modelos nuevos
+
+El sistema descubre automáticamente los modelos de `models/` (por defecto `MODELS_AUTO_DISCOVERY=true`):
+
+1. **Exportación OpenVINO lista**: copia la carpeta `models/mi_modelo_openvino_model/` (con `.xml`, `.bin` y `metadata.yaml`). Aparece en `/models` y en el selector de la interfaz en caliente, sin reiniciar.
+2. **Modelo `.pt` nuevo**: con el extra `export` y el vigilante activo (`--watch`, o el servicio `exporter` de Docker Compose), se convierte automáticamente a `models/mi_modelo_openvino_model/`. Mientras está pendiente aparece en `pending` y la API responde `409`; al terminar la exportación pasa a estar disponible.
+3. **Ambos formatos**: si existen `mi_modelo.pt` y su carpeta OpenVINO, se usa OpenVINO para inferir y el `.pt` queda como fuente. Si el `.pt` cambia (nuevo hash), el vigilante re-exporta y reemplaza la carpeta de forma atómica. Si se elimina el `.pt`, la exportación sigue funcionando.
+4. **Configuración de clases**: si `models/model_config.json` tiene una entrada para el modelo, se respeta. Si no, se genera automáticamente un mapeo por palabras clave del `metadata.yaml` (persona, arma, persona armada, aglomeración, proximidad y comportamientos como asalto/pelea/secuestro/terrorismo/robo). Las clases desconocidas se cuentan como objetos y no disparan anomalías. Para reglas personalizadas basta añadir la entrada manual en `model_config.json`.
+5. **Sentido único de conversión**: un `.pt` puede convertirse a OpenVINO; desde una carpeta OpenVINO no se puede recuperar el `.pt` original. Si se necesita reentrenar, conserva el `.pt` fuente.
+6. **Dispositivo**: `DEVICE=cpu` es la opción recomendada y la mejor soportada por OpenVINO. `auto` usa GPU Intel solo si OpenVINO la detecta; `gpu`/`cuda` intentan GPU Intel y caen a CPU con aviso si no hay una compatible. OpenVINO GPU no usa CUDA ni Apple Metal.
+7. **Seguridad**: agrega solo `.pt` de fuentes confiables (son archivos pickle que el exportador carga en su contenedor aislado) y no expongas `models/` a escritura pública. El runtime de inferencia monta `models/` en solo lectura.
+
+   Para recompilar los estilos (opcional, solo si modificas CSS o Tailwind):
+   ```bash
+   npm ci
+   npm run build
+   ```
 
 ### Primera Prueba (First Run)
 
 Para verificar que todo el sistema base e interfaces funcionen correctamente después de tus modificaciones:
 
 1. **Iniciar el servidor backend/aplicación**
-    ```python
-    python app.py
-    ```
+   ```bash
+   uv run python app.py
+   ```
 
-        Nota importante: En esta primera ejecución, el script descargará automáticamente el modelo base YOLOv11 (~50MB) y realizará la conversión inicial al formato optimizado de OpenVINO (puede tardar de 1 a 2 minutos).
+   Nota: por defecto se usan todos los modelos OpenVINO válidos de `models/`. Si añades un `.pt`, ejecuta `scripts/export_openvino.py --all` (o mantén `--watch` activo) para convertirlo; si añades una carpeta `*_openvino_model/` ya está lista sin más pasos. `/health` informa `models` listo junto con avisos de modelos pendientes, desactualizados o inválidos.
 
 2. **Acceder al Dashboard**
     Abre tu navegador web e ingresa a la siguiente dirección local:
@@ -328,12 +349,13 @@ Para levantar la aplicación por primera vez o después de realizar cambios en e
 docker compose up -d --build
 ```
 Este comando se encarga de:
-1. Descargar e instalar la imagen base con OpenCV y dependencias necesarias.
-2. Compilar e instalar los paquetes de `requirements.txt`.
-3. Iniciar el backend con FastAPI expuesto en el puerto `8000`.
+1. Descargar la imagen base e instalar las dependencias del sistema necesarias.
+2. Instalar en una capa cacheada las dependencias bloqueadas en `uv.lock` (solo runtime).
+3. Copiar el código, las vistas, los estáticos y los modelos OpenVINO.
+4. Iniciar el backend con FastAPI expuesto en el puerto `8000`.
 
 ### 🔄 Cómo Actualizar el Contenedor (iris-system-detector-ia)
-Cuando realices cambios en el código base o actualices dependencias en `requirements.txt`, ejecuta el siguiente comando para reconstruir la imagen y reiniciar el contenedor de manera transparente:
+Cuando realices cambios en el código base o actualices dependencias (`pyproject.toml` / `uv.lock`), ejecuta el siguiente comando para reconstruir la imagen y reiniciar el contenedor de manera transparente:
 ```bash
 docker compose up -d --build
 ```
@@ -345,11 +367,25 @@ Para pausar o detener el servicio de forma limpia:
 docker compose down
 ```
 
+Cada carpeta `models/*_openvino_model/` añadida en el host aparece en caliente en la app. Para agregar un `.pt` y que se convierta automáticamente, levanta también el exportador (imagen auxiliar con PyTorch CPU, independiente del runtime):
+
+```bash
+# Levanta la app + vigilante de exportación
+docker compose --profile export up -d --build
+
+# O una sincronización puntual de todos los .pt de ./models
+docker compose --profile export run --rm exporter --once --models-dir /app/models
+```
+
+El vigilante (`exporter`) monta `./models` en lectura/escritura, exporta en `.staging/` y publica `*_openvino_model/` de forma atómica; la app monta `./models` en solo lectura para descubrir los cambios. La imagen principal de la app sigue sin PyTorch ni Ultralytics. Si usas `docker run` en lugar de Compose, monta `-v "${PWD}/models:/app/models:ro"` y exporta previamente desde el host.
+
 ### 📂 Persistencia de Datos y Volúmenes
 El archivo `docker-compose.yml` mapea volúmenes clave para asegurar la persistencia y permitir cambios rápidos en el diseño sin reconstruir la imagen:
 
 | Origen (Host) | Destino (Contenedor) | Propósito |
 |---|---|---|
+| `./models` | `/app/models` (app, solo lectura) | Modelos OpenVINO y `.pt` fuente; permite agregar modelos en caliente |
+| `./models` | `/app/models` (exporter, lectura/escritura) | Exportador auxiliar que convierte `.pt` a OpenVINO |
 | `./src/storage/anomaly_history.db` | `/app/src/storage/anomaly_history.db` | Historial de análisis persistente (SQLite) |
 | `./static` | `/app/static` | Almacenamiento de videos, fotos e inferencias procesadas |
 | `./templates` | `/app/templates` | Vistas HTML dinámicas para modificaciones en tiempo de diseño |

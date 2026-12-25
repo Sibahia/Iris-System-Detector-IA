@@ -1,49 +1,37 @@
-import os
-import yaml
-from functools import lru_cache
+from __future__ import annotations
 
-MODELS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "models")
+from typing import Any
+
+from .class_mapper import resolve_model_config
+from .model_registry import (
+    MODELS_DIR,
+    get_model_registry,
+    read_class_names,
+)
 
 
-@lru_cache(maxsize=8)
-def get_native_class_names_for_model(model_name: str) -> list[str]:
+def is_model_available(model_name: str, models_dir: str | None = None) -> bool:
+    """Indica si el modelo está listo para inferencia con OpenVINO."""
     if not model_name:
-        return []
-
-    base = model_name.replace(".pt", "")
-    yaml_path = os.path.join(MODELS_DIR, f"{base}_openvino_model", "metadata.yaml")
-
-    if os.path.exists(yaml_path):
-        try:
-            with open(yaml_path, encoding="utf-8") as f:
-                data = yaml.safe_load(f)
-            names_dict = data.get("names", {})
-            sorted_ids = sorted(names_dict.keys(), key=lambda k: int(k))
-            return [names_dict[i] for i in sorted_ids]
-        except Exception:
-            pass
-
-    pt_path = os.path.join(MODELS_DIR, model_name)
-    if os.path.exists(pt_path):
-        try:
-            from ultralytics import YOLO
-            temp = YOLO(pt_path)
-            if hasattr(temp, "names") and temp.names:
-                sorted_ids = sorted(temp.names.keys(), key=lambda k: int(k))
-                return [temp.names[i] for i in sorted_ids]
-        except Exception:
-            pass
-
-    return []
+        return False
+    snapshot = get_model_registry(models_dir or MODELS_DIR).snapshot()
+    entry = snapshot.entries.get(model_name)
+    return bool(entry and entry.is_usable)
 
 
-def compute_class_groups(model_name: str, class_counts: dict, class_names: dict) -> dict:
-    from detection.class_mapper import _load_config
+def get_native_class_names_for_model(model_name: str) -> list[str]:
+    """Nombres de clase desde metadata.yaml (sin cargar PyTorch/Ultralytics)."""
+    return read_class_names(model_name)
 
+
+def compute_class_groups(
+    model_name: str,
+    class_counts: dict[str, Any],
+    class_names: dict[int, str],
+) -> dict[str, Any]:
     if not model_name:
         return {}
-    config = _load_config()
-    model_cfg = config.get(model_name, {})
+    model_cfg = resolve_model_config(model_name, class_names or None)
     class_groups = model_cfg.get("class_groups", {})
     if not class_groups:
         return {}
@@ -55,11 +43,20 @@ def compute_class_groups(model_name: str, class_counts: dict, class_names: dict)
         native_names = []
         for cls_id in ids:
             name = class_names.get(cls_id)
-            if name:
+            if name is None:
+                try:
+                    name = class_names.get(int(cls_id))
+                except (TypeError, ValueError):
+                    name = None
+            if name and name not in native_names:
                 native_names.append(name)
         if not native_names:
             continue
-        detected = {n: class_counts.get(n, 0) for n in native_names if class_counts.get(n, 0) > 0}
+        detected = {
+            name: class_counts.get(name, 0)
+            for name in native_names
+            if class_counts.get(name, 0) > 0
+        }
         total = sum(detected.values())
         result[group_name] = {
             "count": total,

@@ -1,12 +1,14 @@
 import cv2
 import numpy as np
 import threading
-from ultralytics import YOLO
+from collections import OrderedDict
 from typing import Dict, Any, Optional
 import os
 import time
 
 from .class_mapper import classify_classes
+from .model_registry import get_model_fingerprint
+from .openvino_engine import OpenVINOYOLO
 
 
 class YOLOImageDetector:
@@ -22,19 +24,7 @@ class YOLOImageDetector:
         self.device = device
         self.model_path = model_path
 
-        self.model = YOLO(model_path)
-
-        if device == "cpu":
-            try:
-                model_dir = os.path.dirname(model_path) or "."
-                base_name = os.path.splitext(os.path.basename(model_path))[0]
-                openvino_path = os.path.join(model_dir, f"{base_name}_openvino_model/")
-                if not os.path.exists(openvino_path):
-                    self.model.export(format="openvino")
-                self.model = YOLO(openvino_path, task="detect")
-            except Exception as e:
-                print(f"Fallo OpenVINO (usando PyTorch de respaldo): {e}")
-                self.model = YOLO(model_path)
+        self.model = OpenVINOYOLO(model_path, device=device)
 
         model_name_for_mapping = os.path.basename(self.model_path) if self.model_path else None
         mapping = classify_classes(self.model.names, model_name=model_name_for_mapping)
@@ -49,13 +39,6 @@ class YOLOImageDetector:
     def detect_and_analyze(self, frame: np.ndarray, conf_override: Optional[float] = None) -> Dict[str, Any]:
         current_conf = conf_override if conf_override is not None else self.default_confidence
 
-        results = self.model(
-            frame,
-            conf=current_conf,
-            device=self.device,
-            verbose=False
-        )
-
         detections = {
             "persons": [],
             "weapons": [],
@@ -65,52 +48,48 @@ class YOLOImageDetector:
             "used_confidence": current_conf
         }
 
-        if len(results) > 0 and results[0].boxes is not None:
-            boxes = results[0].boxes
+        for prediction in self.model.predict(frame, conf=current_conf):
+            cls = prediction["class_id"]
+            conf = prediction["confidence"]
+            x1, y1, x2, y2 = prediction["bbox"]
 
-            for box in boxes:
-                cls = int(box.cls[0])
-                conf = float(box.conf[0])
-                xyxy = box.xyxy[0].cpu().numpy()
-                x1, y1, x2, y2 = map(int, xyxy)
+            raw_name = self.model_class_names.get(cls, prediction["class_name"])
+            category = self.model_class_categories.get(cls, "otro")
 
-                raw_name = self.model_class_names.get(cls, f"Clase_{cls}")
-                category = self.model_class_categories.get(cls, "otro")
+            detection = {
+                "class_id": cls,
+                "class_name": raw_name,
+                "confidence": conf,
+                "bbox": [x1, y1, x2, y2],
+                "center": ((x1 + x2) // 2, (y1 + y2) // 2),
+                "category": category
+            }
 
-                detection = {
-                    "class_id": cls,
-                    "class_name": raw_name,
-                    "confidence": conf,
-                    "bbox": [x1, y1, x2, y2],
-                    "center": ((x1 + x2) // 2, (y1 + y2) // 2),
-                    "category": category
-                }
+            detections["all_boxes"].append(detection)
 
-                detections["all_boxes"].append(detection)
+            # Behavior categories
+            behavior_found = None
+            for cat_name, cat_ids in self.BEHAVIOR_CATEGORIES.items():
+                if cls in cat_ids:
+                    if cat_name not in detections["behaviors"]:
+                        detections["behaviors"][cat_name] = []
+                    detections["behaviors"][cat_name].append(detection)
+                    behavior_found = cat_name
+                    break
 
-                # Behavior categories
-                behavior_found = None
-                for cat_name, cat_ids in self.BEHAVIOR_CATEGORIES.items():
-                    if cls in cat_ids:
-                        if cat_name not in detections["behaviors"]:
-                            detections["behaviors"][cat_name] = []
-                        detections["behaviors"][cat_name].append(detection)
-                        behavior_found = cat_name
-                        break
+            # Persons (includes armed_person)
+            if cls in self.PERSON_CLASSES:
+                detections["persons"].append(detection)
 
-                # Persons (includes armed_person)
-                if cls in self.PERSON_CLASSES:
-                    detections["persons"].append(detection)
+            # Weapons (includes armed_person, dual category)
+            if cls in self.WEAPON_CLASSES:
+                detections["weapons"].append(detection)
 
-                # Weapons (includes armed_person, dual category)
-                if cls in self.WEAPON_CLASSES:
-                    detections["weapons"].append(detection)
-
-                # Other
-                if (cls not in self.PERSON_CLASSES and
-                        cls not in self.WEAPON_CLASSES and
-                        behavior_found is None):
-                    detections["other_objects"].append(detection)
+            # Other
+            if (cls not in self.PERSON_CLASSES and
+                    cls not in self.WEAPON_CLASSES and
+                    behavior_found is None):
+                detections["other_objects"].append(detection)
 
         return detections
 
@@ -223,7 +202,13 @@ class YOLOImageDetector:
 
         return frame_copy
 
-    def process_image(self, input_path: str, output_path: str, conf_override: Optional[float] = None) -> Dict[str, Any]:
+    def process_image(
+        self,
+        input_path: str,
+        output_path: str,
+        conf_override: Optional[float] = None,
+        original_filename: Optional[str] = None,
+    ) -> Dict[str, Any]:
         start_time = time.time()
         frame = cv2.imread(input_path)
         if frame is None:
@@ -243,6 +228,7 @@ class YOLOImageDetector:
 
         return {
             "input_path": input_path,
+            "original_filename": original_filename or os.path.basename(input_path),
             "output_path": output_path,
             "model_used": os.path.basename(self.model_path),
             "used_confidence": float(detections["used_confidence"]),
@@ -258,9 +244,16 @@ class YOLOImageDetector:
         }
 
 
+_image_detector_cache: "OrderedDict[tuple, YOLOImageDetector]" = OrderedDict()
 _image_detector_instance = None
-_image_detector_model_path = None
 _image_detector_lock = threading.Lock()
+
+
+def _image_detector_cache_size() -> int:
+    try:
+        return max(1, int(os.getenv("MODEL_CACHE_SIZE", "2")))
+    except (TypeError, ValueError):
+        return 2
 
 
 def get_image_detector(
@@ -269,14 +262,24 @@ def get_image_detector(
     crowd_threshold: int = 5,
     device: str = "cpu"
 ) -> YOLOImageDetector:
-    global _image_detector_instance, _image_detector_model_path
+    global _image_detector_instance
+    fingerprint = get_model_fingerprint(model_path)
+    key = (model_path, fingerprint, (device or "cpu").strip().lower())
     with _image_detector_lock:
-        if _image_detector_instance is None or model_path != _image_detector_model_path:
-            _image_detector_instance = YOLOImageDetector(
-                model_path=model_path,
-                default_confidence=default_confidence,
-                crowd_threshold=crowd_threshold,
-                device=device
-            )
-            _image_detector_model_path = model_path
-        return _image_detector_instance
+        instance = _image_detector_cache.get(key)
+        if instance is not None:
+            _image_detector_cache.move_to_end(key)
+            _image_detector_instance = instance
+            return instance
+        instance = YOLOImageDetector(
+            model_path=model_path,
+            default_confidence=default_confidence,
+            crowd_threshold=crowd_threshold,
+            device=device,
+        )
+        _image_detector_cache[key] = instance
+        max_size = _image_detector_cache_size()
+        while len(_image_detector_cache) > max_size:
+            _image_detector_cache.popitem(last=False)
+        _image_detector_instance = instance
+        return instance

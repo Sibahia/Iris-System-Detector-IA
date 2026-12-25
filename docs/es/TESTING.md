@@ -22,8 +22,17 @@ pytest tests/ --cov=app --cov=src
 ### Requisitos
 
 ```bash
-pip install -r requirements-test.txt
+uv sync --extra dev
 ```
+
+El runtime y los tests unitarios no instalan PyTorch ni Ultralytics. Para los tests de integración que exportan modelos:
+
+```bash
+uv sync --extra dev --extra export
+uv run --no-sync pytest tests/ -m integration -q -o addopts=""
+```
+
+Los tests unitarios cubren el registro dinámico (`tests/test_model_registry.py`), la exportación atómica con exportador simulado (`tests/test_model_export.py`), la API de modelos en caliente (`tests/test_dynamic_models_api.py`), la selección de dispositivo/fallback a CPU (`tests/test_device_selection.py`) y la caché de detectores (`tests/test_detector_cache.py`). El test de integración de exportación real se omite automáticamente si no está instalado el extra `export`.
 
 ---
 

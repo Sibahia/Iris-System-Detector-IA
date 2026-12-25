@@ -70,6 +70,7 @@ def init_database():
         CREATE TABLE IF NOT EXISTS images (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             input_path TEXT NOT NULL,
+            original_filename TEXT,
             output_path TEXT NOT NULL,
             model_used TEXT NOT NULL,
             used_confidence REAL NOT NULL,
@@ -271,6 +272,13 @@ def init_database():
                 updated += 1
         if updated:
             print(f"Backfilled risk_percentage for {updated} image(s)")
+    except sqlite3.OperationalError:
+        pass
+
+    # 18. Migrate: add original_filename column to images if not exists
+    try:
+        cursor.execute("ALTER TABLE images ADD COLUMN original_filename TEXT")
+        print("Added original_filename column to images")
     except sqlite3.OperationalError:
         pass
 
@@ -499,6 +507,14 @@ def save_image_analysis(analysis_data: Dict[str, Any], risk_percentage: Optional
     ))
     
     image_id = cursor.lastrowid
+    if image_id is not None:
+        original_filename = analysis_data.get("original_filename") or os.path.basename(
+            analysis_data.get("input_path", "")
+        )
+        cursor.execute(
+            "UPDATE images SET original_filename = ? WHERE id = ?",
+            (original_filename, image_id),
+        )
     conn.commit()
     conn.close()
     

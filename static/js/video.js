@@ -1,6 +1,6 @@
 let currentVideoUrl = null;
 let currentResult = null;
-const ALLOWED_VIDEO_EXTS = ['.mp4', '.avi', '.mov', '.mkv'];
+const ALLOWED_VIDEO_EXTS = ['.mp4', '.avi', '.mov', '.mkv', '.webm'];
 
 function getVideoThumbnail(file, maxTime = 0.5) {
     return new Promise((resolve) => {
@@ -43,7 +43,7 @@ function initVideoUpload() {
 
         var ext = '.' + file.name.split('.').pop().toLowerCase();
         if (ALLOWED_VIDEO_EXTS.indexOf(ext) === -1) {
-            showVideoError('Tipo de archivo no permitido. Formatos aceptados: MP4, AVI, MOV, MKV.');
+            showVideoError('Tipo de archivo no permitido. Formatos aceptados: MP4, AVI, MOV, MKV, WEBM.');
             return;
         }
 

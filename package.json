@@ -8,8 +8,8 @@
     "test": "tests"
   },
   "scripts": {
-    "dev": "npx @tailwindcss/cli -i static/css/source.css -o static/css/tailwind.css --watch",
-    "build": "npx @tailwindcss/cli -i static/css/source.css -o static/css/tailwind.css",
+    "dev": "tailwindcss -i static/css/source.css -o static/css/tailwind.css --watch",
+    "build": "tailwindcss -i static/css/source.css -o static/css/tailwind.css",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "repository": {

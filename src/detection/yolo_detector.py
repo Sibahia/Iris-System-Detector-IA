@@ -2,14 +2,16 @@ import cv2
 import numpy as np
 import imageio
 import threading
-from ultralytics import YOLO
 from typing import List, Dict, Any, Tuple, Optional
-from collections import defaultdict
+from collections import defaultdict, OrderedDict
 from dotenv import load_dotenv
 import time
 import os
 
 from .class_mapper import classify_classes
+from .model_registry import get_model_fingerprint
+from .model_utils import MODELS_DIR, is_model_available
+from .openvino_engine import OpenVINOYOLO
 
 load_dotenv()
 
@@ -63,20 +65,11 @@ class YOLOAnomalyDetector:
         self.device = device
         self.model_path = model_path
 
-        model_name = model_path or os.getenv("MODEL_NAME", f"yolo11{model_size}.pt")
-        self.model = YOLO(model_name)
-
-        if device == "cpu":
-            try:
-                model_dir = os.path.dirname(model_name) or "."
-                base_name = os.path.splitext(os.path.basename(model_name))[0]
-                openvino_path = os.path.join(model_dir, f"{base_name}_openvino_model/")
-                if not os.path.exists(openvino_path):
-                    self.model.export(format="openvino")
-                self.model = YOLO(openvino_path, task="detect")
-            except Exception as e:
-                print(f"Falló exportación OpenVINO (usando PyTorch): {e}")
-                self.model = YOLO(model_name)
+        model_name = model_path or os.getenv("MODEL_NAME", "best.pt")
+        if model_path is None and not os.path.isabs(model_name) and not os.path.exists(model_name):
+            if is_model_available(model_name, MODELS_DIR):
+                model_name = os.path.join(MODELS_DIR, model_name)
+        self.model = OpenVINOYOLO(model_name, device=device)
 
         model_name_for_mapping = os.path.basename(self.model_path) if self.model_path else None
         mapping = classify_classes(self.model.names, model_name=model_name_for_mapping)
@@ -92,13 +85,7 @@ class YOLOAnomalyDetector:
         self.frame_count = 0
 
     def detect_objects(self, frame: np.ndarray) -> Dict[str, Any]:
-        results = self.model.track(
-            frame,
-            conf=self.confidence_threshold,
-            persist=True,
-            verbose=False,
-            tracker="bytetrack.yaml",
-        )
+        predictions = self.model.track(frame, conf=self.confidence_threshold)
 
         detections = {
             "persons": [],
@@ -108,55 +95,49 @@ class YOLOAnomalyDetector:
             "behaviors": {},
         }
 
-        if len(results) > 0 and results[0].boxes is not None:
-            boxes = results[0].boxes
+        for prediction in predictions:
+            cls = prediction["class_id"]
+            conf = prediction["confidence"]
+            id = prediction.get("id", -1)
+            x1, y1, x2, y2 = prediction["bbox"]
+            resolved_name = self.model_class_names.get(
+                cls, prediction["class_name"]
+            )
 
-            for box in boxes:
-                cls = int(box.cls[0])
-                conf = float(box.conf[0])
-                xyxy = box.xyxy[0].cpu().numpy()
-                id = int(box.id[0]) if box.id is not None else -1
-                x1, y1, x2, y2 = map(int, xyxy)
+            detection = {
+                "class_id": cls,
+                "class_name": resolved_name,
+                "confidence": conf,
+                "bbox": [x1, y1, x2, y2],
+                "center": ((x1 + x2) // 2, (y1 + y2) // 2),
+                "id": id,
+            }
 
-                if self.model.names and cls in self.model.names:
-                    resolved_name = self.model.names[cls]
-                else:
-                    resolved_name = self.model_class_names.get(cls, f"Clase {cls}")
+            detections["all_boxes"].append(detection)
 
-                detection = {
-                    "class_id": cls,
-                    "class_name": resolved_name,
-                    "confidence": conf,
-                    "bbox": [x1, y1, x2, y2],
-                    "center": ((x1 + x2) // 2, (y1 + y2) // 2),
-                    "id": id,
-                }
+            # Behavior categories (e.g. assault, fight, kidnap)
+            behavior_found = None
+            for cat_name, cat_ids in self.BEHAVIOR_CATEGORIES.items():
+                if cls in cat_ids:
+                    if cat_name not in detections["behaviors"]:
+                        detections["behaviors"][cat_name] = []
+                    detections["behaviors"][cat_name].append(detection)
+                    behavior_found = cat_name
+                    break
 
-                detections["all_boxes"].append(detection)
+            # Persons (includes armed_person)
+            if cls in self.PERSON_CLASSES:
+                detections["persons"].append(detection)
 
-                # Behavior categories (e.g. assault, fight, kidnap)
-                behavior_found = None
-                for cat_name, cat_ids in self.BEHAVIOR_CATEGORIES.items():
-                    if cls in cat_ids:
-                        if cat_name not in detections["behaviors"]:
-                            detections["behaviors"][cat_name] = []
-                        detections["behaviors"][cat_name].append(detection)
-                        behavior_found = cat_name
-                        break
+            # Weapons (includes armed_person, so they go to BOTH lists)
+            if cls in self.WEAPON_CLASSES:
+                detections["weapons"].append(detection)
 
-                # Persons (includes armed_person)
-                if cls in self.PERSON_CLASSES:
-                    detections["persons"].append(detection)
-
-                # Weapons (includes armed_person, so they go to BOTH lists)
-                if cls in self.WEAPON_CLASSES:
-                    detections["weapons"].append(detection)
-
-                # Other: not person, not weapon, not behavior
-                if (cls not in self.PERSON_CLASSES and
-                        cls not in self.WEAPON_CLASSES and
-                        behavior_found is None):
-                    detections["other_objects"].append(detection)
+            # Other: not person, not weapon, not behavior
+            if (cls not in self.PERSON_CLASSES and
+                    cls not in self.WEAPON_CLASSES and
+                    behavior_found is None):
+                detections["other_objects"].append(detection)
 
         return detections
 
@@ -511,9 +492,16 @@ class YOLOAnomalyDetector:
         return stats
 
 
+_detector_cache: "OrderedDict[tuple, YOLOAnomalyDetector]" = OrderedDict()
 _detector_instance = None
-_detector_model_path = None
 _detector_lock = threading.Lock()
+
+
+def _detector_cache_size() -> int:
+    try:
+        return max(1, int(os.getenv("MODEL_CACHE_SIZE", "2")))
+    except (TypeError, ValueError):
+        return 2
 
 
 def get_yolo_detector(
@@ -524,16 +512,26 @@ def get_yolo_detector(
     crowd_threshold: int = 5,
     loiter_threshold_seconds: float = 10.0,
 ) -> YOLOAnomalyDetector:
-    global _detector_instance, _detector_model_path
+    global _detector_instance
+    fingerprint = get_model_fingerprint(model_path, MODELS_DIR)
+    key = (model_path, fingerprint, (device or "cpu").strip().lower())
     with _detector_lock:
-        if _detector_instance is None or model_path != _detector_model_path:
-            _detector_instance = YOLOAnomalyDetector(
-                model_size=model_size,
-                model_path=model_path,
-                device=device,
-                confidence_threshold=confidence_threshold,
-                crowd_threshold=crowd_threshold,
-                loiter_threshold_seconds=loiter_threshold_seconds,
-            )
-            _detector_model_path = model_path
-        return _detector_instance
+        instance = _detector_cache.get(key)
+        if instance is not None:
+            _detector_cache.move_to_end(key)
+            _detector_instance = instance
+            return instance
+        instance = YOLOAnomalyDetector(
+            model_size=model_size,
+            model_path=model_path,
+            device=device,
+            confidence_threshold=confidence_threshold,
+            crowd_threshold=crowd_threshold,
+            loiter_threshold_seconds=loiter_threshold_seconds,
+        )
+        _detector_cache[key] = instance
+        max_size = _detector_cache_size()
+        while len(_detector_cache) > max_size:
+            _detector_cache.popitem(last=False)
+        _detector_instance = instance
+        return instance

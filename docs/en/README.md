@@ -12,6 +12,9 @@ Documentation navigation for the project.
 | [MAINTENANCE.md](MAINTENANCE.md) | Ops/Admin | Docker, backups, database |
 | [TESTING.md](TESTING.md) | Developers | Tests, fixtures, how to run |
 | [USER_MANUAL.md](USER_MANUAL.md) | End users | Usage guide, interfaces |
+| [audits/README.md](audits/README.md) | Developers / Ops | Audit index, findings and tracking |
+| [TASKS.md](TASKS.md) | Developers / Ops | Operational backlog: tasks, states, acceptance criteria and verification |
+| [DESKTOP_DESIGN.md](DESKTOP_DESIGN.md) | Developers | Desktop app design (Tauri v2) and phased plan |
 
 ## Navigation by Role
 
@@ -20,6 +23,10 @@ Documentation navigation for the project.
 **I'm an admin/Ops** -> Start with [MAINTENANCE.md](MAINTENANCE.md)
 
 **I'm a user** -> Start with [USER_MANUAL.md](USER_MANUAL.md)
+
+**I want to review security and quality** -> Start with [audits/README.md](audits/README.md)
+
+**I want to develop the desktop app (Tauri)** -> See [DESKTOP_DESIGN.md](DESKTOP_DESIGN.md) and [TASKS.md](TASKS.md)
 
 **I want to contribute** -> See [CONTRIBUTING.md](../../CONTRIBUTING.md) at project root
 

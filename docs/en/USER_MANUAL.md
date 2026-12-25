@@ -125,5 +125,5 @@ Main page with quick access to all features.
 | Page won't load | Verify service is running (`docker compose ps`) |
 | Upload fails | Check file size (< 300 MB) |
 | Video won't analyze | Check format (.mp4, .avi, .mov, .mkv) |
-| Model doesn't appear | Check `AVAILABLE_MODELS` in `.env` |
+| Model doesn't appear | Verify a valid `models/<name>_openvino_model/` exists or the exporter converted the `.pt`; check `/models` and `/health` (`pending`/`invalid` state) |
 | Slow on CPU | Use model `n` (nano) instead of `s` or `m` |
