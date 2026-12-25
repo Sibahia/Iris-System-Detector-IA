@@ -58,7 +58,7 @@ Operational backlog of the project. The desktop application design (Tauri v2) is
 | State | Now |
 | Depends on | TASK-002, TASK-003, TASK-004 |
 | Owner | — |
-| Verification | 2026-12-25 — Windows build OK (`dist/iris-worker/iris-worker.exe`, 683.8 MB); smoke with `/health` (`ready=true`, `preload=ok`), `/` 200, `/static/css/custom.css` 200 and shutdown 202/code 0. Linux CI job added; CI run, local Linux build and clean-VM smoke without Python pending. |
+| Verification | 2026-12-25 — Windows build OK (`dist/iris-worker/iris-worker.exe`, 683.8 MB); smoke with `/health` (`ready=true`, `preload=ok`), `/` 200, `/static/css/custom.css` 200 and shutdown 202/code 0. Linux CI (`sidecar-smoke` in PR #24, run 51848708406) green: `dist/iris-worker` artifact 783 MB, `/health` `ready=true` with `database=ok` and `models=ok`, shutdown OK. Pending: local Linux build, startup time measurement and clean-VM smoke without Python. |
 
 **Acceptance criteria**
 - Build script (e.g. `scripts/build_sidecar.ps1` and `.sh`, or a PyInstaller spec in `desktop/`) produces `--onedir` on both OSes.
@@ -356,7 +356,7 @@ Operational backlog of the project. The desktop application design (Tauri v2) is
 | State | Done |
 | Depends on | — |
 | Owner | — |
-| Verification | 2026-12-25 — `pytest tests/test_config_and_paths.py`; isolated `IRIS_DATA_DIR` startup and safe deletion tested. Local changes, no commit/PR yet. |
+| Verification | 2026-12-25 — `pytest tests/test_config_and_paths.py`; isolated `IRIS_DATA_DIR` startup and safe deletion tested. PR #24 (https://github.com/Sibahia/Iris-System-Detector-IA/pull/24), commit a7e9e0f; CI checks green. |
 
 **Acceptance criteria**
 - Central configuration module reading `IRIS_HOST`, `IRIS_PORT`, `IRIS_DATA_DIR`, `IRIS_MODELS_DIR` and `IRIS_RESOURCE_DIR` with defaults reproducing current behavior (`0.0.0.0:8000` and repo paths when variables are undefined).
@@ -382,7 +382,7 @@ Operational backlog of the project. The desktop application design (Tauri v2) is
 | State | Done |
 | Depends on | TASK-002 |
 | Owner | — |
-| Verification | 2026-12-25 — `pytest tests/test_worker.py`: health, `/internal/shutdown` (401/404/202) and stdin EOF exit 0 in < 5 s. Local changes, no commit/PR yet. |
+| Verification | 2026-12-25 — `pytest tests/test_worker.py`: health, `/internal/shutdown` (401/404/202) and stdin EOF exit 0 in < 5 s. PR #24 (https://github.com/Sibahia/Iris-System-Detector-IA/pull/24), commit a7e9e0f; CI checks green. |
 
 **Acceptance criteria**
 - New thin entrypoint (e.g. `iris_worker.py` at the root) running Uvicorn programmatically: single process, `workers=1`, no `reload` or `debug`, host and port from `IRIS_HOST`/`IRIS_PORT`, `timeout_graceful_shutdown` 5–8 s.
@@ -407,7 +407,7 @@ Operational backlog of the project. The desktop application design (Tauri v2) is
 | State | Done |
 | Depends on | TASK-002, TASK-003 |
 | Owner | — |
-| Verification | 2026-12-25 — `pytest tests/test_readiness.py`; `/health` with `ready/pid/api_min`, preload and no runtime export tested. Local changes, no commit/PR yet. |
+| Verification | 2026-12-25 — `pytest tests/test_readiness.py`; `/health` with `ready/pid/api_min`, preload and no runtime export tested. PR #24 (https://github.com/Sibahia/Iris-System-Detector-IA/pull/24), commit a7e9e0f; CI checks green. |
 
 **Acceptance criteria**
 - OpenVINO export moved to build/packaging: startup never exports models; if an `*_openvino_model/` folder is missing, the build fails or the model is marked unavailable.
@@ -430,7 +430,7 @@ Operational backlog of the project. The desktop application design (Tauri v2) is
 | State | Done |
 | Depends on | TASK-002 |
 | Owner | — |
-| Verification | 2026-12-25 — `pytest tests/test_cameras.py` (per-OS backend mocked, capture release, endpoint timeout); no physical webcam in this environment. |
+| Verification | 2026-12-25 — `pytest tests/test_cameras.py` (per-OS backend mocked, capture release, endpoint timeout); no physical webcam in this environment. PR #24 (https://github.com/Sibahia/Iris-System-Detector-IA/pull/24), commit a7e9e0f; CI checks green. |
 
 **Acceptance criteria**
 - `detect_cameras` selects backend per OS: `CAP_V4L2` on Linux; `CAP_DSHOW` or `CAP_MSMF` on Windows.

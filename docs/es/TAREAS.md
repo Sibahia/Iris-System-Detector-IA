@@ -58,7 +58,7 @@ Backlog operativo del proyecto. El diseño de la aplicación de escritorio (Taur
 | Estado | Now |
 | Depende de | TASK-002, TASK-003, TASK-004 |
 | Responsable | — |
-| Verificación | 2026-12-25 — build Windows OK (`dist/iris-worker/iris-worker.exe`, 683.8 MB); smoke con `/health` (`ready=true`, `preload=ok`), `/` 200, `/static/css/custom.css` 200 y shutdown 202/code 0. Job CI Linux añadido; pendientes ejecución en CI, build Linux local y smoke en VM limpia sin Python. |
+| Verificación | 2026-12-25 — build Windows OK (`dist/iris-worker/iris-worker.exe`, 683.8 MB); smoke con `/health` (`ready=true`, `preload=ok`), `/` 200, `/static/css/custom.css` 200 y shutdown 202/code 0. CI Linux (`sidecar-smoke` en PR #24, run 51848708406) en verde: artefacto `dist/iris-worker` 783 MB, `/health` `ready=true` con `database=ok` y `models=ok`, shutdown OK. Pendientes: build Linux local, medir tiempo de arranque y smoke en VM limpia sin Python. |
 
 **Criterios de aceptación**
 - Script de build (p. ej. `scripts/build_sidecar.ps1` y `.sh`, o spec de PyInstaller en `desktop/`) produce `--onedir` en ambos SO.
@@ -356,7 +356,7 @@ Backlog operativo del proyecto. El diseño de la aplicación de escritorio (Taur
 | Estado | Done |
 | Depende de | — |
 | Responsable | — |
-| Verificación | 2026-12-25 — `pytest tests/test_config_and_paths.py`; arranque con `IRIS_DATA_DIR` aislado y borrado seguro probados. Cambios locales sin commit/PR. |
+| Verificación | 2026-12-25 — `pytest tests/test_config_and_paths.py`; arranque con `IRIS_DATA_DIR` aislado y borrado seguro probados. PR #24 (https://github.com/Sibahia/Iris-System-Detector-IA/pull/24), commit a7e9e0f; checks CI en verde. |
 
 **Criterios de aceptación**
 - Módulo de configuración central que lee `IRIS_HOST`, `IRIS_PORT`, `IRIS_DATA_DIR`, `IRIS_MODELS_DIR` e `IRIS_RESOURCE_DIR` con defaults que reproducen el comportamiento actual (`0.0.0.0:8000` y rutas del repo cuando las variables no están definidas).
@@ -382,7 +382,7 @@ Backlog operativo del proyecto. El diseño de la aplicación de escritorio (Taur
 | Estado | Done |
 | Depende de | TASK-002 |
 | Responsable | — |
-| Verificación | 2026-12-25 — `pytest tests/test_worker.py`: health, `/internal/shutdown` (401/404/202) y EOF de stdin con salida 0 en < 5 s. Cambios locales sin commit/PR. |
+| Verificación | 2026-12-25 — `pytest tests/test_worker.py`: health, `/internal/shutdown` (401/404/202) y EOF de stdin con salida 0 en < 5 s. PR #24 (https://github.com/Sibahia/Iris-System-Detector-IA/pull/24), commit a7e9e0f; checks CI en verde. |
 
 **Criterios de aceptación**
 - Nuevo entrypoint delgado (p. ej. `iris_worker.py` en la raíz) que ejecuta Uvicorn programáticamente: un solo proceso, `workers=1`, sin `reload` ni `debug`, host y puerto desde `IRIS_HOST`/`IRIS_PORT`, `timeout_graceful_shutdown` de 5–8 s.
@@ -407,7 +407,7 @@ Backlog operativo del proyecto. El diseño de la aplicación de escritorio (Taur
 | Estado | Done |
 | Depende de | TASK-002, TASK-003 |
 | Responsable | — |
-| Verificación | 2026-12-25 — `pytest tests/test_readiness.py`; `/health` con `ready/pid/api_min`, precarga y ausencia de export runtime probados. Cambios locales sin commit/PR. |
+| Verificación | 2026-12-25 — `pytest tests/test_readiness.py`; `/health` con `ready/pid/api_min`, precarga y ausencia de export runtime probados. PR #24 (https://github.com/Sibahia/Iris-System-Detector-IA/pull/24), commit a7e9e0f; checks CI en verde. |
 
 **Criterios de aceptación**
 - Exportación OpenVINO movida a build/empaquetado: el arranque nunca exporta modelos; si falta un `*_openvino_model/`, el build falla o el modelo se marca como no disponible.
@@ -430,7 +430,7 @@ Backlog operativo del proyecto. El diseño de la aplicación de escritorio (Taur
 | Estado | Done |
 | Depende de | TASK-002 |
 | Responsable | — |
-| Verificación | 2026-12-25 — `pytest tests/test_cameras.py` (backend por SO con mock, liberación de capturadores, endpoint con timeout); sin webcam física en este entorno. |
+| Verificación | 2026-12-25 — `pytest tests/test_cameras.py` (backend por SO con mock, liberación de capturadores, endpoint con timeout); sin webcam física en este entorno. PR #24 (https://github.com/Sibahia/Iris-System-Detector-IA/pull/24), commit a7e9e0f; checks CI en verde. |
 
 **Criterios de aceptación**
 - `detect_cameras` selecciona backend por SO: `CAP_V4L2` en Linux; `CAP_DSHOW` o `CAP_MSMF` en Windows.
