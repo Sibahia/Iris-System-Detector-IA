@@ -33,6 +33,11 @@ opencode.json
 # Node
 node_modules/
 
+# Playwright
+test-results/
+playwright-report/
+blob-report/
+
 # Legacy CSS backup
 static/css/css-respaldo/
 

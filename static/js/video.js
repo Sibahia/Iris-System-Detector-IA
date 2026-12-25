@@ -56,8 +56,8 @@ function initVideoUpload() {
                 dropzone.classList.add('has-preview');
             }
         });
-        document.getElementById('results').style.display = 'none';
-        document.getElementById('loading').style.display = 'none';
+        document.getElementById('results').classList.add('hidden');
+        document.getElementById('loading').classList.add('hidden');
     });
 
     dropzone.addEventListener('dragover', (e) => {
@@ -96,8 +96,8 @@ function updateFileName(input) {
                 dropzone.classList.add('has-preview');
             }
         });
-        document.getElementById('results').style.display = 'none';
-        document.getElementById('loading').style.display = 'none';
+        document.getElementById('results').classList.add('hidden');
+        document.getElementById('loading').classList.add('hidden');
     } else {
         display.textContent = 'Haz clic para buscar o arrastra el video';
         resetUploadUI();
@@ -169,8 +169,8 @@ async function uploadVideo() {
     btn.innerHTML = '<span class="material-symbols-outlined animate-spin">sync</span> Procesando...';
 
     // Reset UI
-    document.getElementById('loading').style.display = 'block';
-    document.getElementById('results').style.display = 'none';
+    document.getElementById('loading').classList.remove('hidden');
+    document.getElementById('results').classList.add('hidden');
     document.getElementById('progressBar').style.width = '0%';
     document.getElementById('progressText').textContent = '0%';
 
@@ -206,9 +206,9 @@ async function uploadVideo() {
         }
     } catch (error) {
         showVideoError(error.message || 'Error de conexión con el servidor.');
-        document.getElementById('loading').style.display = 'none';
+        document.getElementById('loading').classList.add('hidden');
         btn.disabled = false;
-        btn.innerHTML = '<span class="material-symbols-outlined" style="font-variation-settings: \'FILL\' 1;">play_arrow</span> Iniciar Análisis';
+        btn.innerHTML = '<span class="material-symbols-outlined icon-filled">play_arrow</span> Iniciar Análisis';
         fileInput.value = '';
         resetUploadUI();
     }
@@ -225,22 +225,22 @@ async function pollTaskStatus(taskId) {
                 document.getElementById('progressText').textContent = task.progress + '%';
             } else if (task.status === 'completed') {
                 clearInterval(pollInterval);
-                document.getElementById('loading').style.display = 'none';
+                document.getElementById('loading').classList.add('hidden');
                 const btn = document.getElementById('analyze-btn');
-                if (btn) { btn.disabled = false; btn.innerHTML = '<span class="material-symbols-outlined" style="font-variation-settings: \'FILL\' 1;">play_arrow</span> Iniciar Análisis'; }
+                if (btn) { btn.disabled = false; btn.innerHTML = '<span class="material-symbols-outlined icon-filled">play_arrow</span> Iniciar Análisis'; }
                 displayResults(task.result);
             } else if (task.status === 'failed') {
                 clearInterval(pollInterval);
-                document.getElementById('loading').style.display = 'none';
+                document.getElementById('loading').classList.add('hidden');
                 const btn = document.getElementById('analyze-btn');
-                if (btn) { btn.disabled = false; btn.innerHTML = '<span class="material-symbols-outlined" style="font-variation-settings: \'FILL\' 1;">play_arrow</span> Iniciar Análisis'; }
+                if (btn) { btn.disabled = false; btn.innerHTML = '<span class="material-symbols-outlined icon-filled">play_arrow</span> Iniciar Análisis'; }
                 showVideoError(task.error || 'El análisis falló.');
             }
         } catch (error) {
             clearInterval(pollInterval);
-            document.getElementById('loading').style.display = 'none';
+            document.getElementById('loading').classList.add('hidden');
             const btn = document.getElementById('analyze-btn');
-            if (btn) { btn.disabled = false; btn.innerHTML = '<span class="material-symbols-outlined" style="font-variation-settings: \'FILL\' 1;">play_arrow</span> Iniciar Análisis'; }
+            if (btn) { btn.disabled = false; btn.innerHTML = '<span class="material-symbols-outlined icon-filled">play_arrow</span> Iniciar Análisis'; }
             console.error('Error polling:', error);
         }
     }, 1000);
@@ -257,7 +257,7 @@ function displayResults(result) {
     function metricCard(label, value, blocked) {
         if (blocked) {
             return `
-                <div class="rounded-xl p-3 flex flex-col gap-1 text-center justify-center opacity-35 border border-white/5 bg-white/[0.02] cursor-not-allowed select-none">
+                <div class="surface-card p-3 flex flex-col gap-1 text-center justify-center opacity-35 border border-white/5 bg-white/[0.02] cursor-not-allowed select-none">
                     <span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider flex items-center justify-center gap-1">
                         <span class="material-symbols-outlined text-sm">lock</span> ${label}
                     </span>
@@ -266,7 +266,7 @@ function displayResults(result) {
             `;
         }
         return `
-            <div class="glass-panel rounded-xl p-3 flex flex-col gap-1 glass-panel-hover transition-all text-center justify-center">
+            <div class="surface-card p-3 flex flex-col gap-1 transition-all text-center justify-center">
                 <span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">${label}</span>
                 <div class="font-headline-md text-headline-md text-on-surface">${value}</div>
             </div>
@@ -279,7 +279,7 @@ function displayResults(result) {
         const riskLabel = (result.risk_level || 'normal').toUpperCase();
 
         return `
-            <div class="glass-panel rounded-xl p-3 flex flex-col gap-1 transition-all text-center justify-center border bg-primary-container/5 text-on-surface">
+            <div class="surface-card p-3 flex flex-col gap-1 transition-all text-center justify-center border border-primary-container/20 bg-primary-container/5 text-on-surface">
                 <span class="font-label-sm text-label-sm uppercase tracking-wider opacity-80 text-on-surface-variant">Nivel de Riesgo</span>
                 <div class="font-headline-md text-headline-md" style="color: ${color}">
                     ${result.risk_percentage}% (${riskLabel})
@@ -306,11 +306,7 @@ function displayResults(result) {
 
     const riskHtml = riskCard();
     const metricHtml = cards.map(c => metricCard(c.label, c.value, c.blocked)).join('');
-    const allMetricItems = metricHtml + riskHtml;
-    const metricCount = cards.length + 1;
-    metricsDiv.style.gridTemplateColumns = `repeat(${metricCount <= 5 ? metricCount : 5}, minmax(0, 1fr))`;
-    metricsDiv.style.justifyContent = 'center';
-    metricsDiv.innerHTML = allMetricItems;
+    metricsDiv.innerHTML = metricHtml + riskHtml;
 
     function getGroupStyle(groupName) {
         var n = groupName.toLowerCase();
@@ -338,9 +334,6 @@ function displayResults(result) {
         const groupNames = Object.keys(classGroups);
 
         if (groupNames.length > 0) {
-            const classCols = groupNames.length <= 5 ? groupNames.length : 5;
-            classContainer.style.display = 'grid';
-            classContainer.style.gridTemplateColumns = `repeat(${classCols}, minmax(0, 1fr))`;
             classContainer.innerHTML = groupNames.map(gName => {
                 const g = classGroups[gName];
                 const total = g.count || 0;
@@ -348,7 +341,7 @@ function displayResults(result) {
 
                 if (total === 0) {
                     return `
-                        <div class="rounded-xl p-3 flex flex-col gap-1 text-center justify-center opacity-35 border border-white/5 bg-white/[0.02] cursor-not-allowed select-none">
+                        <div class="surface-card p-3 flex flex-col gap-1 text-center justify-center opacity-35 border border-white/5 bg-white/[0.02] cursor-not-allowed select-none">
                             <span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider flex items-center justify-center gap-1">
                                 <span class="material-symbols-outlined text-sm">lock</span> ${gName}
                             </span>
@@ -366,7 +359,7 @@ function displayResults(result) {
                 ).join('');
 
                 return `
-                    <div class="glass-card rounded-xl p-stack-md flex flex-col items-center justify-center text-center ${style.borderColor}">
+                    <div class="surface-card p-stack-md flex flex-col items-center justify-center text-center ${style.borderColor}">
                         <span class="font-label-sm text-label-sm text-on-surface-variant uppercase flex items-center justify-center gap-2">
                             <span class="material-symbols-outlined text-sm ${style.textColor}">${style.icon}</span> ${gName}
                         </span>
@@ -379,14 +372,18 @@ function displayResults(result) {
         }
     }
 
+    const videoEl = document.getElementById('annotated-video');
+    const videoContainer = document.getElementById('video-container');
     if (result.annotated_video_url) {
-        const videoEl = document.getElementById('annotated-video');
-        videoEl.src = result.annotated_video_url;
-        document.getElementById('video-container').style.display = 'block';
-        videoEl.load();
+        if (videoEl) videoEl.src = result.annotated_video_url;
+        if (videoContainer) videoContainer.classList.remove('hidden');
+        if (videoEl) videoEl.load();
+    } else {
+        if (videoEl) videoEl.removeAttribute('src');
+        if (videoContainer) videoContainer.classList.add('hidden');
     }
 
-    document.getElementById('results').style.display = 'block';
+    document.getElementById('results').classList.remove('hidden');
 }
 
 function initExportJSON() {

@@ -35,6 +35,41 @@ function initConfidenceSlider() {
     }
 }
 
+function setStreamStatus(label, isLive) {
+    const labelEl = document.getElementById('statusLabel');
+    const dotEl = document.getElementById('statusIndicator');
+    if (labelEl) {
+        labelEl.textContent = label;
+        labelEl.classList.toggle('text-green-400', isLive);
+        labelEl.classList.toggle('text-on-surface', !isLive);
+    }
+    if (dotEl) {
+        dotEl.classList.toggle('bg-green-500', isLive);
+        dotEl.classList.toggle('bg-red-500', !isLive);
+    }
+}
+
+function resetStreamView() {
+    const canvas = document.getElementById('streamCanvas');
+    const loadingIcon = document.getElementById('loadingIcon');
+    if (canvas) {
+        canvas.replaceChildren();
+        canvas.classList.add('hidden');
+    }
+    if (loadingIcon) loadingIcon.classList.remove('hidden');
+    const loadingText = document.getElementById('loadingText');
+    if (loadingText) loadingText.textContent = 'Esperando señal de video...';
+    setStreamStatus('Desconectado', false);
+}
+
+function setStreamButton(streaming) {
+    if (!startBtn) return;
+    startBtn.disabled = false;
+    startBtn.innerHTML = streaming ? 'Detener Monitoreo' : 'Iniciar Monitoreo';
+    startBtn.classList.toggle('btn-primary', !streaming);
+    startBtn.classList.toggle('btn-danger', streaming);
+}
+
 sourceSelect.addEventListener('change', () => {
     const isWebcam = sourceSelect.value === 'webcam';
     cameraContainer.classList.toggle('hidden', !isWebcam);
@@ -51,7 +86,7 @@ startBtn.addEventListener('click', async () => {
         };
 
         if (!config.source) {
-            showStreamError("Por favor, ingresa una URL válida o selecciona una cámara.");
+            showStreamError('Por favor, ingresa una URL válida o selecciona una cámara.');
             return;
         }
 
@@ -85,33 +120,61 @@ async function startStream(config) {
 
         if (data && data.success === true) {
             isStreaming = true;
-            startBtn.innerHTML = 'Detener Monitoreo';
-            startBtn.classList.replace('bg-primary-container', 'bg-red-500');
-            
+            setStreamButton(true);
+
             const canvas = document.getElementById('streamCanvas');
-            canvas.innerHTML = `<img src="/live/feed/main?t=${Date.now()}" class="w-full h-full object-contain">`;
-            canvas.classList.remove('hidden');
-            document.getElementById('loadingIcon').classList.add('hidden');
-            
+            const loadingIcon = document.getElementById('loadingIcon');
+            const loadingText = document.getElementById('loadingText');
+            setStreamStatus('EN VIVO', true);
+            if (loadingText) loadingText.textContent = 'Conectando señal de video...';
+
+            const img = new Image();
+            img.alt = 'Señal de video en vivo';
+            img.className = 'w-full h-full object-contain';
+            img.onload = () => {
+                canvas.classList.remove('hidden');
+                loadingIcon.classList.add('hidden');
+            };
+            img.onerror = () => {
+                img.remove();
+                canvas.classList.add('hidden');
+                loadingIcon.classList.remove('hidden');
+                showStreamError('No se pudo cargar la señal de video.');
+            };
+            canvas.replaceChildren(img);
+            img.src = `/live/feed/main?t=${Date.now()}`;
+
             statusInterval = setInterval(updateStatus, 1000);
         } else {
             throw new Error(data.message || data.error || 'Error desconocido al conectar');
         }
     } catch (error) {
-        console.error("Error en stream:", error);
+        console.error('Error en stream:', error);
         showStreamError('No se pudo iniciar el stream: ' + error.message);
-        
+        isStreaming = false;
         startBtn.innerHTML = originalText;
         startBtn.disabled = false;
+        resetStreamView();
     }
 }
 
 async function stopStream() {
-    await fetch('/live/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stream_id: 'main' }) });
+    try {
+        await fetch('/live/stop', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ stream_id: 'main' })
+        });
+    } catch (e) {
+        /* el stream local se detiene igualmente */
+    }
     isStreaming = false;
-    startBtn.innerHTML = 'Iniciar Monitoreo';
-    startBtn.classList.replace('bg-red-500', 'bg-primary-container');
-    clearInterval(statusInterval);
+    setStreamButton(false);
+    resetStreamView();
+    if (statusInterval) {
+        clearInterval(statusInterval);
+        statusInterval = null;
+    }
 }
 
 async function updateStatus() {
@@ -124,25 +187,19 @@ async function updateStatus() {
         const modelEl = document.getElementById('metric-model');
         if (modelEl) modelEl.textContent = data.model_name || 'default';
 
+        const statusEl = document.getElementById('metric-status');
+        if (statusEl) {
+            statusEl.textContent = data.is_anomaly ? 'ALERTA' : 'OK';
+            statusEl.classList.toggle('text-green-500', !data.is_anomaly);
+            statusEl.classList.toggle('text-red-400', !!data.is_anomaly);
+        }
+
         const classContainer = document.getElementById('class-metrics');
         if (classContainer && data.class_counts) {
             const entries = Object.entries(data.class_counts);
             if (entries.length > 0) {
-                function optimalGridCols(n, min, max) {
-                    let best = max, bestScore = -Infinity;
-                    for (let c = max; c >= min; c--) {
-                        const rows = Math.ceil(n / c);
-                        const fill = n / (c * rows);
-                        const balance = Math.min(c, rows) / Math.max(c, rows);
-                        const score = fill * 10 + balance;
-                        if (score > bestScore) { bestScore = score; best = c; }
-                    }
-                    return best;
-                }
-                classContainer.style.display = 'grid';
-                classContainer.style.gridTemplateColumns = `repeat(${optimalGridCols(entries.length, 2, 6)}, minmax(0, 1fr))`;
                 classContainer.innerHTML = entries.map(([cls, count]) => `
-                    <div class="glass-card rounded-xl p-stack-md flex flex-col items-center justify-center text-center">
+                    <div class="surface-card p-stack-md flex flex-col items-center justify-center text-center">
                         <span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">${cls}</span>
                         <div class="font-headline-md text-headline-md text-on-surface mt-1">${count}</div>
                     </div>

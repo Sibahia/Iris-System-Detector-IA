@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./custom.css" layer(components);
+@import "./layout.css" layer(components);
 
 @variant selection (&::selection);
 

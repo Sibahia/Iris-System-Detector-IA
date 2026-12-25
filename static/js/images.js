@@ -152,14 +152,14 @@
 
   function metricCard(label, value, blocked) {
     if (blocked) {
-      return '<div class="rounded-xl p-3 flex flex-col gap-1 text-center justify-center opacity-35 border border-white/5 bg-white/[0.02] cursor-not-allowed select-none">' +
+      return '<div class="surface-card p-3 flex flex-col gap-1 text-center justify-center opacity-35 border border-white/5 bg-white/[0.02] cursor-not-allowed select-none">' +
         '<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider flex items-center justify-center gap-1">' +
           '<span class="material-symbols-outlined text-sm">lock</span> ' + label +
         '</span>' +
         '<div class="text-on-surface-variant/30 text-label-sm font-medium">&mdash;</div>' +
       '</div>';
     }
-    return '<div class="glass-panel rounded-xl p-3 flex flex-col gap-1 transition-all text-center justify-center">' +
+    return '<div class="surface-card p-3 flex flex-col gap-1 transition-all text-center justify-center">' +
       '<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">' + label + '</span>' +
       '<div class="font-headline-md text-headline-md text-on-surface">' + value + '</div>' +
     '</div>';
@@ -201,7 +201,7 @@
     const riskColors = { normal: '#4ade80', bajo: '#4ade80', medio: '#fbbf24', alto: '#f87171' };
     const color = riskColors[riskLevel] || '#4ade80';
 
-    const riskHtml = '<div class="glass-panel rounded-xl p-3 flex flex-col gap-1 transition-all text-center justify-center border bg-primary-container/5 text-on-surface">' +
+    const riskHtml = '<div class="surface-card p-3 flex flex-col gap-1 transition-all text-center justify-center border border-primary-container/20 bg-primary-container/5 text-on-surface">' +
       '<span class="font-label-sm text-label-sm uppercase tracking-wider opacity-80 text-on-surface-variant">Nivel de Riesgo</span>' +
       '<div class="font-headline-md text-headline-md" style="color: ' + color + '">' + riskPct + '% (' + riskLevel.toUpperCase() + ')</div>' +
     '</div>';
@@ -214,9 +214,6 @@
       metricCard('Tiempo Inferencia', time + 'ms', false) +
       metricCard('Modelo Usado', model, false);
 
-    var totalItems = cards.length + 3;
-    grid.style.gridTemplateColumns = 'repeat(' + (totalItems <= 5 ? totalItems : 5) + ', minmax(0, 1fr))';
-    grid.style.justifyContent = 'center';
     grid.innerHTML = itemsHtml;
   }
 
@@ -233,15 +230,13 @@
       return;
     }
 
-    var classCols = groupNames.length <= 5 ? groupNames.length : 5;
-    container.style.gridTemplateColumns = 'repeat(' + classCols + ', minmax(0, 1fr))';
     container.innerHTML = groupNames.map(function (gName) {
       var g = classGroups[gName];
       var total = g.count || 0;
       var style = getGroupStyle(gName);
 
       if (total === 0) {
-        return '<div class="rounded-xl p-3 flex flex-col gap-1 text-center justify-center opacity-35 border border-white/5 bg-white/[0.02] cursor-not-allowed select-none">' +
+        return '<div class="surface-card p-3 flex flex-col gap-1 text-center justify-center opacity-35 border border-white/5 bg-white/[0.02] cursor-not-allowed select-none">' +
           '<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider flex items-center justify-center gap-1">' +
             '<span class="material-symbols-outlined text-sm">lock</span> ' + gName +
           '</span>' +
@@ -257,7 +252,7 @@
         '</div>';
       }).join('');
 
-      return '<div class="glass-card p-stack-lg rounded-xl flex flex-col gap-1 ' + style.borderColor + '">' +
+      return '<div class="surface-card p-stack-lg flex flex-col gap-1 ' + style.borderColor + '">' +
         '<span class="font-label-sm text-label-sm text-on-surface-variant uppercase flex items-center justify-center gap-2">' +
           '<span class="material-symbols-outlined text-sm ' + style.textColor + '">' + style.icon + '</span>' + gName +
         '</span>' +
@@ -289,8 +284,33 @@
   function showAnnotatedImage(data) {
     const img = document.getElementById('result-image');
     if (!img) return;
-    img.src = data.annotated_image_url || '';
-    img.classList.remove('opacity-80');
+    const placeholder = document.getElementById('result-placeholder');
+    const placeholderText = document.getElementById('result-placeholder-text');
+    const url = data.annotated_image_url || '';
+
+    img.classList.add('hidden');
+    img.onload = null;
+    img.onerror = null;
+    if (placeholder) placeholder.classList.remove('hidden');
+
+    if (!url) {
+      img.removeAttribute('src');
+      if (placeholderText) placeholderText.textContent = 'Vista previa no disponible.';
+      return;
+    }
+
+    if (placeholderText) placeholderText.textContent = 'Cargando vista previa...';
+    img.onload = function () {
+      img.classList.remove('hidden');
+      if (placeholder) placeholder.classList.add('hidden');
+    };
+    img.onerror = function () {
+      img.classList.add('hidden');
+      img.removeAttribute('src');
+      if (placeholder) placeholder.classList.remove('hidden');
+      if (placeholderText) placeholderText.textContent = 'No se pudo cargar la vista previa.';
+    };
+    img.src = url;
   }
 
   function initExportJSON() {

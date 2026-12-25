@@ -140,3 +140,122 @@ class TestEndpoint:
 - Los tests de imagen (`test_image.py`) usan mocks del detector (no necesitan modelo real)
 - Los tests de database (`test_database.py`) son puros (solo SQLite, sin modelo)
 - `pytest-asyncio` esta disponible para tests async si se necesitan
+
+---
+
+## Testing de UI delegada al agente y aprobación del usuario
+
+Registrado como hallazgo `CI-04` y tarea `TASK-035` en la [auditoría AUD-2026-12-25-01](auditorias/2026-12-25-bugs-live-movil-imagen.md). Implementado el 2026-12-25.
+
+**Objetivo.** Que el agente pueda probar directamente la interfaz (no solo con tests unitarios) y detectar si funciona y se ve correctamente antes de desplegar o dar por cerrada una tarea.
+
+### Herramientas y skills disponibles
+
+| Herramienta | Estado verificado | Uso recomendado |
+|---|---|---|
+| Skill `playwright-cli` + binario `playwright-cli` v0.1.24 | Disponible en el entorno | Inspección exploratoria: abrir la app, navegar, snapshot, consola, red y capturas manuales |
+| `@playwright/test` 1.66.1 (devDependency) + Chromium 1260 | Instalado en el repo | Suite E2E reproducible en `e2e/` (navegación, responsive, flujos, accesibilidad) |
+| Skill `impeccable` | Disponible como skill del agente | Revisión de UI: jerarquía, responsive, anti-patrones visuales y accesibilidad; complementa las capturas de Playwright |
+| MCP de navegador | No configurado en este entorno | Alternativa futura; si se añade, debe cubrir las mismas comprobaciones que la suite E2E |
+
+**Elección:** `@playwright/test` es la fuente de verdad para la verificación automática obligatoria; `playwright-cli` se usa para exploración/depuración manual asistida y la skill `impeccable` para la revisión visual y de experiencia cuando el cambio toca diseño o responsive.
+
+### Suite E2E incluida
+
+Archivos:
+- `playwright.config.js`: proyectos Chromium, viewport escritorio `1440x900`, timeouts y artefactos.
+- `scripts/run_e2e.mjs`: lanzador con **ventana visible por defecto**, `slowMo`, heartbeat cada 30 s y watchdog que mata la ejecución completa si se cuelga.
+- `scripts/e2e-server.mjs`: levanta un worker aislado con `IRIS_DATA_DIR` temporal, `IRIS_PRELOAD_MODEL=0` e `IRIS_STDIN_WATCHDOG=0`; no toca la base de datos ni los medios del repo. Log en `test-results/e2e-server.log`.
+- `e2e/helpers.js`: rutas, viewports, colectores de errores de consola/peticiones, fixture PNG oscuro válido (sin bloques blancos en las capturas), detección de desbordamiento horizontal y capturas de evidencia.
+- `e2e/navigation.spec.js`: las 8 vistas cargan con HTTP 200, texto esperado y sin errores.
+- `e2e/consistency.spec.js`: comprueba en escritorio y móvil que todas las vistas comparten fondo, header/footer, tipografía de títulos, padding del layout y estilo de `.surface-card` (paleta única y sin `style.css` legado).
+- `e2e/responsive.spec.js`: escritorio y móvil `375x812`, `390x844`, `360x800`; `scrollWidth <= innerWidth`, controles fuera del viewport y columnas de grid.
+- `e2e/flows.spec.js`: flujos críticos con API mockeada (no requieren webcam, modelos ni VPS): imagen con resultado, video con polling de tarea, historial con modales JSON/cards, live iniciar/ver estado/detener, live legado (`/live`) y error de apertura de cámara.
+- `e2e/accessibility.spec.js`: controles con nombre accesible, foco por teclado y objetivos táctiles ≥ 24 px en viewport móvil.
+
+### Comandos
+
+```powershell
+# Requisitos (una vez)
+npm install
+npx playwright install chromium
+
+# Suite completa con ventana visible (recomendado para observar el trabajo)
+npm run test:e2e
+
+# Suite completa sin ventana (CI)
+npm run test:e2e:headless
+
+# Un archivo o un test concreto
+node scripts/run_e2e.mjs e2e/flows.spec.js
+node scripts/run_e2e.mjs e2e/flows.spec.js -g "flujo imagen"
+
+# Ajustar velocidades/tiempos (PowerShell)
+$env:PW_SLOWMO="300"; $env:PW_TEST_TIMEOUT="90000"; $env:PW_WATCHDOG_MS="1200000"; npm run test:e2e
+```
+
+En Linux/macOS usar `PW_SLOWMO=300 npm run test:e2e` o `env` equivalente.
+
+**Ventana visible y temporizadores (por qué):**
+- `headless: false` por defecto + `slowMo: 150` permiten observar la navegación y detectar visualmente bloqueos.
+- `timeout` por test: 60 s; `expect`: 10 s; acción: 15 s; navegación: 30 s; `webServer`: 120 s; `globalTimeout`: 15 min.
+- Watchdog externo (`PW_WATCHDOG_MS`, por defecto 16 min en visible / 15 min en headless): si Playwright no termina, mata todo el árbol de procesos y sale con código 124. El heartbeat indica que sigue vivo.
+
+Variables de entorno útiles: `PW_HEADLESS=1`, `PW_SLOWMO`, `PW_TEST_TIMEOUT`, `PW_EXPECT_TIMEOUT`, `PW_ACTION_TIMEOUT`, `PW_NAVIGATION_TIMEOUT`, `PW_GLOBAL_TIMEOUT`, `PW_WATCHDOG_MS`, `PW_WEBSERVER_TIMEOUT`, `IRIS_E2E_PORT`, `IRIS_E2E_DATA_DIR`, `IRIS_E2E_PYTHON`, `IRIS_E2E_KEEP_DATA`.
+
+### Evidencias generadas
+
+| Evidencia | Ubicación / comprobación |
+|---|---|
+| Capturas escritorio y móvil | `test-results/evidence/desktop-<vista>.png` y `mobile-390x844-<vista>.png` |
+| Capturas de flujos | `test-results/evidence/flow-image-desktop.png`, `flow-image-mobile.png`, `flow-video-mobile.png`, `flow-live-mobile.png`, `flow-live-legacy-mobile.png`, `flow-history-cards-modal-mobile.png`, `flow-history-json-modal-mobile.png` |
+| Resultado de comprobaciones | Salida en verde de `npm run test:e2e` (navegación, consistencia visual, responsive, flujos y accesibilidad) |
+| Consola/red sin errores | Aserciones de `attachErrorCollectors`/`expectNoErrors` en cada test |
+| Fallos (para depurar) | `test-results/artifacts/...` con screenshot, video y `trace.zip`; abrir con `npx playwright show-trace <ruta>` |
+
+`test-results/` está en `.gitignore`; las capturas se regeneran al ejecutar la suite y se adjuntan/revisan como evidencia del PR o de la tarjeta.
+
+### Inspección manual con `playwright-cli`
+
+```powershell
+# Terminal 1: servidor aislado
+$env:IRIS_DATA_DIR="$env:TEMP\iris-ui"; $env:IRIS_PORT="8765"; $env:IRIS_PRELOAD_MODEL="0"; $env:IRIS_STDIN_WATCHDOG="0"
+.\venv\Scripts\python.exe iris_worker.py
+
+# Terminal 2: exploración visible
+playwright-cli open http://127.0.0.1:8765/image-analysis
+playwright-cli resize 390 844
+playwright-cli snapshot
+playwright-cli screenshot --filename=test-results/evidence/manual-image-mobile.png
+playwright-cli console
+playwright-cli requests
+playwright-cli close
+```
+
+Con la skill `impeccable` se revisan las capturas y la UI viva (jerarquía, responsive, accesibilidad y anti-patrones visuales). Si se pide una auditoría de diseño, cargar la skill y seguir sus comandos `critique`/`audit`/`adapt` según corresponda, adjuntando las capturas de escritorio y móvil generadas por Playwright.
+
+### Flujo obligatorio por cambio de UI
+
+1. `npm run build` (si se tocaron estilos/plantillas) y `.\venv\Scripts\python.exe -m pytest tests/ -q`.
+2. Ejecutar `node scripts/run_e2e.mjs` con la ventana visible (o el spec correspondiente) y observar que avanza; si se queda bloqueado, revisar el log/timeout/watchdog.
+3. Revisar las capturas de `test-results/evidence/` en escritorio y móvil (`375x812`, `390x844`, `360x800`) y corregir solapamientos, cortes o controles poco accesibles.
+4. Completar el flujo funcional crítico (imagen, video, historial, live) con mocks o app real según disponibilidad; registrar la evidencia.
+5. Verificar accesibilidad básica (etiquetas, foco por teclado, tamaños táctiles ≥ 24 px) y documentar la revisión de contraste/legibilidad manual.
+6. Registrar limitaciones conocidas (p. ej. sin VPS/móvil real o sin webcam física) y pedir la aprobación del usuario.
+
+### Criterio de aceptación final del usuario (último evaluador)
+
+Además de la verificación automática anterior, el usuario revisa el checklist del [anexo A de la auditoría](auditorias/2026-12-25-bugs-live-movil-imagen.md#anexo-a--criterio-de-aceptación-final-del-usuario-último-evaluador) y registra su aprobación explícita en la tarjeta de la tarea. Ninguna tarea de UI/live/imagen pasa a `Resuelto`/`Done` sin esa aprobación registrada.
+
+Plantilla de registro en la tarjeta:
+
+```
+Aprobación del usuario:
+- Fecha:
+- PR/commit verificado:
+- Evidencia revisada (capturas/tests/logs):
+- Escenarios verificados:
+- Limitaciones u observaciones aceptadas:
+```
+
+Si no hay VPS o móvil real disponible (como en `TASK-033`), la tarea puede quedar implementada y verificada con Playwright emulado, pero permanece en `Next`/`Now` hasta que el usuario apruebe explícitamente la evidencia disponible o se complete la prueba real.

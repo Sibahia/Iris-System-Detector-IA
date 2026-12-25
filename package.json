@@ -10,7 +10,9 @@
   "scripts": {
     "dev": "tailwindcss -i static/css/source.css -o static/css/tailwind.css --watch",
     "build": "tailwindcss -i static/css/source.css -o static/css/tailwind.css",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "test:e2e": "node scripts/run_e2e.mjs",
+    "test:e2e:headless": "node scripts/run_e2e.mjs --headless"
   },
   "repository": {
     "type": "git",
@@ -25,6 +27,7 @@
   },
   "homepage": "https://github.com/Sibahia/Iris-System-Detector-IA#readme",
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/cli": "^4.3.2",
     "tailwindcss": "^4.3.2"
   }

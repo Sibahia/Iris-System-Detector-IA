@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 import tempfile
 import time
@@ -728,47 +729,57 @@ class HealthResponse(BaseModel):
 # TEMPLATE VIEWS ROUTING
 # =====================================================================
 
+_INCLUDE_DIRECTIVE = re.compile(r"<!--\s*@include\s+([A-Za-z0-9_./-]+)\s*-->")
+
+
+def _read_template(relative_path: str) -> str:
+    template_path = os.path.join(TEMPLATES_DIR, relative_path)
+    with open(template_path, "r", encoding="utf-8") as f:
+        return f.read()
+
+
+def render_page(template_name: str, title_suffix: str = "") -> HTMLResponse:
+    """Renderiza una plantilla con los parciales y tokens compartidos."""
+    content = _read_template(template_name)
+
+    def include_partial(match: re.Match) -> str:
+        return _read_template(match.group(1))
+
+    content = _INCLUDE_DIRECTIVE.sub(include_partial, content)
+    page_title = f"{SITE_TITLE} - {title_suffix}" if title_suffix else SITE_TITLE
+    content = content.replace("{{SITE_TITLE}}", SITE_TITLE)
+    content = content.replace("{{PAGE_TITLE}}", page_title)
+    return HTMLResponse(content=content)
+
+
 @app.get("/", response_class=HTMLResponse)
 async def view_root():
-    template_path = os.path.join(TEMPLATES_DIR, "index.html")
-    with open(template_path, "r", encoding="utf-8") as f:
-        content = f.read().replace("{{SITE_TITLE}}", SITE_TITLE)
-        return HTMLResponse(content=content)
-    
+    return render_page("index.html", "Navigation")
+
+
 @app.get("/logs", response_class=HTMLResponse)
 async def view_logs():
-    template_path = os.path.join(TEMPLATES_DIR, "logs.html")
-    with open(template_path, "r", encoding="utf-8") as f:
-        content = f.read().replace("{{SITE_TITLE}}", SITE_TITLE)
-        return HTMLResponse(content=content)
-    
+    return render_page("logs.html", "Historial de Análisis")
+
+
 @app.get("/video-analysis", response_class=HTMLResponse)
 async def view_video_analysis():
-    template_path = os.path.join(TEMPLATES_DIR, "video.html")
-    with open(template_path, "r", encoding="utf-8") as f:
-        content = f.read().replace("{{SITE_TITLE}}", SITE_TITLE)
-        return HTMLResponse(content=content)
-    
+    return render_page("video.html", "Análisis de Video")
+
+
 @app.get("/stream-analysis", response_class=HTMLResponse)
 async def view_stream_analysis():
-    template_path = os.path.join(TEMPLATES_DIR, "stream.html")
-    with open(template_path, "r", encoding="utf-8") as f:
-        content = f.read().replace("{{SITE_TITLE}}", SITE_TITLE)
-        return HTMLResponse(content=content)
+    return render_page("stream.html", "Monitoreo en Tiempo Real")
+
 
 @app.get("/image-analysis", response_class=HTMLResponse)
 async def view_image_analysis():
-    template_path = os.path.join(TEMPLATES_DIR, "images.html")
-    with open(template_path, "r", encoding="utf-8") as f:
-        content = f.read().replace("{{SITE_TITLE}}", SITE_TITLE)
-        return HTMLResponse(content=content)
-    
+    return render_page("images.html", "Analizar Imágenes")
+
+
 @app.get("/contributors", response_class=HTMLResponse)
 async def view_contributors():
-    template_path = os.path.join(TEMPLATES_DIR, "contributing.html")
-    with open(template_path, "r", encoding="utf-8") as f:
-        content = f.read().replace("{{SITE_TITLE}}", SITE_TITLE)
-        return HTMLResponse(content=content)
+    return render_page("contributing.html", "Contribuidores")
 
 
 @app.get("/health")
@@ -861,11 +872,9 @@ async def get_logs(
     return memory_log_handler.get_logs(level=level, limit=limit, offset=offset)
 
 
-@app.get("/terminal-logs")
+@app.get("/terminal-logs", response_class=HTMLResponse)
 async def terminal_logs_page():
-    with open(os.path.join(TEMPLATES_DIR, "terminal_logs.html"), encoding="utf-8") as f:
-        content = f.read()
-    return HTMLResponse(content.replace("{{SITE_TITLE}}", SITE_TITLE))
+    return render_page("terminal_logs.html", "Logs del Sistema")
 
 
 # =====================================================================
@@ -1375,9 +1384,7 @@ async def email_status():
 
 @app.get("/live", response_class=HTMLResponse)
 async def live_page():
-    template_path = os.path.join(TEMPLATES_DIR, "live.html")
-    with open(template_path, "r", encoding="utf-8") as f:
-        return HTMLResponse(content=f.read())
+    return render_page("live.html", "Monitoreo en Vivo")
 
 
 @app.post("/live/start")

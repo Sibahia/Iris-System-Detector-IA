@@ -16,11 +16,11 @@ Backlog operativo del proyecto. El diseño de la aplicación de escritorio (Taur
 | Estado | Tareas | Nº |
 |---|---|---|
 | `Now` | TASK-005 | 1 |
-| `Next` | TASK-010, TASK-011, TASK-012, TASK-013 | 4 |
+| `Next` | TASK-010, TASK-011, TASK-012, TASK-013, TASK-032, TASK-033, TASK-034, TASK-035 | 8 |
 | `Later` | TASK-020, TASK-021, TASK-022, TASK-023, TASK-024, TASK-030 | 6 |
 | `Blocked` | TASK-031 (falta certificado de firma) | 1 |
 | `Done` | TASK-001, TASK-002, TASK-003, TASK-004, TASK-006 | 5 |
-| **Total** | | **17** |
+| **Total** | | **21** |
 
 ### Índice rápido
 
@@ -43,6 +43,10 @@ Backlog operativo del proyecto. El diseño de la aplicación de escritorio (Taur
 | TASK-024 | Bandeja, auto-inicio y updater (diferido) | 2 | Later | TASK-020 |
 | TASK-030 | Modo híbrido remoto | 3 | Later | `SEC-02`, TASK-012 |
 | TASK-031 | Firma de código Windows (diferido) | 3 | Blocked | Certificado de firma |
+| TASK-032 | Corregir detección/apertura de cámara live en laptop | 1 | Next | `BUG-13`, TASK-006 |
+| TASK-033 | Corregir responsive móvil de la UI | 1 | Next | `BUG-14` |
+| TASK-034 | Análisis de imagen asíncrono y tolerante a fallos en VPS/móvil | 1 | Next | `BUG-15` |
+| TASK-035 | Investigar skills de testing de UI y criterio de evaluación final | 1 | Next | `CI-04` |
 
 ---
 
@@ -169,6 +173,101 @@ Backlog operativo del proyecto. El diseño de la aplicación de escritorio (Taur
 - Windows (ejemplo): sumar `WorkingSet64` de `iris-desktop`, `iris-worker` y procesos `msedgewebview2`.
 - Linux (ejemplo): `ps -o rss= -p $(pgrep -d, -f 'iris-worker|WebKitWebProcess|iris-desktop') | awk '{s+=$1} END {printf "%.0f MB\n", s/1024}'`.
 - Marcas de tiempo de arranque en `shell.log`.
+
+### TASK-032 — Corregir detección y apertura de cámara en live/laptop
+
+| Campo | Valor |
+|---|---|
+| Fase | 1 |
+| Origen | `BUG-13` (auditoría [AUD-2026-12-25-01](auditorias/2026-12-25-bugs-live-movil-imagen.md)); relacionado `BUG-11`, `PERF-01`, TASK-006 |
+| Tamaño | M |
+| Estado | Next |
+| Depende de | TASK-006 |
+| Responsable | — |
+| Verificación | Pendiente — requiere tests, prueba en laptop con webcam y aprobación del usuario como último evaluador (anexo A de la auditoría). |
+
+**Criterios de aceptación**
+- `LiveStreamDetector.start()` abre fuentes locales con backend por SO y fallback (`DSHOW→MSMF/ANY` en Windows, `V4L2→ANY` en Linux, `AVFOUNDATION→ANY` en macOS), liberando siempre el capturador si una apertura falla.
+- `detect_cameras`/`GET /live/cameras` responden de forma acotada sin acumular hilos huérfanos ni devolver `[]` si ya se detectó una cámara; el resultado se refleja en la UI.
+- `POST /live/start` ejecuta la apertura/carga del modelo fuera del event loop y devuelve un motivo claro cuando no puede abrir la cámara.
+- `live.html` y `stream.html` llenan el selector desde `/live/cameras`, mantienen respaldo de cámara 0 y muestran error/reintento claros.
+- `DEPLOYMENT.md` y el manual documentan que Docker Desktop Windows no tiene passthrough de webcam y que el uso local debe ser nativo/sidecar de escritorio.
+
+**Verificación**
+- `pytest tests/test_cameras.py tests/test_live_stream.py` (backend/fallback, liberación de capturador, endpoint no bloqueante y errores).
+- Prueba manual en laptop con webcam: iniciar live, ver feed, detener y volver a iniciar sin reiniciar el servidor; `/live/cameras` lista la cámara.
+- **Aprobación final del usuario** en su laptop según el checklist del anexo A de la auditoría; registrar fecha/commit/evidencia en esta tarjeta antes de pasar a `Done`.
+
+### TASK-033 — Corregir responsive móvil de la UI
+
+| Campo | Valor |
+|---|---|
+| Fase | 1 |
+| Origen | `BUG-14` (auditoría [AUD-2026-12-25-01](auditorias/2026-12-25-bugs-live-movil-imagen.md)); relacionado `PERF-06` |
+| Tamaño | M |
+| Estado | Next |
+| Depende de | — |
+| Responsable | — |
+| Verificación | 2026-12-25 — Implementado: `npm run build` OK; `pytest tests/ -q` (169 passed, 10 deselected); Playwright en escritorio y `375x812`/`390x844`/`360x800` sin overflow horizontal ni errores de consola/red, con capturas en `test-results/evidence/`; flujos de imagen, video, historial y live (incluido `/live` legado) verificados con API mockeada. Diseño unificado con parciales y componentes compartidos (`.app-shell`, `.app-header`, `.app-main`, `.page-title`, `.surface-card`, `.btn-primary`, `.field-label`, `.input-field`), paleta única y estados oscuros para previews/resultados/feed; fixture E2E oscuro válido en lugar del PNG blanco. Pendiente: prueba en móvil real/VPS y aprobación final del usuario (anexo A); permanece en `Next`. |
+
+**Criterios de aceptación**
+- Se añaden utilidades responsive en `static/css/custom.css` (`.metrics-grid`, `.class-cards-grid`, `.modal-cards-grid`) y se eliminan todos los `gridTemplateColumns` inline de `images.js`, `video.js`, `stream.js` y `logs.js`.
+- Plantillas mobile-first en `images`, `video`, `stream`, `logs`, `terminal_logs`, `contributing`, `index` y `live`: paddings/headers/títulos escalados (`px-4 md:px-grid-margin`, `h-16 md:h-20`, `text-[28px] md:text-display-lg`), botones de resultados accesibles y tablas con `min-w` dentro de su wrapper con scroll horizontal.
+- `live.html` queda integrado al sistema Tailwind/JS responsive o con estilos responsive completos, sin anchos fijos.
+- `static/css/tailwind.css` regenerado (`npm run build`).
+
+**Verificación**
+- `npm run build` sin errores y `pytest tests/ -q`.
+- Playwright/verificación directa en `375x812`, `390x844` y `360x800`: `document.documentElement.scrollWidth <= window.innerWidth`, sin errores de consola/red y controles visibles/clicables en todas las vistas.
+- Capturas desktop + móvil adjuntas y prueba en móvil real contra VPS.
+- **Aprobación final del usuario** según el checklist del anexo A de la auditoría; registrar evidencia antes de pasar a `Done`.
+
+### TASK-034 — Análisis de imagen asíncrono y tolerante a fallos en VPS/móvil
+
+| Campo | Valor |
+|---|---|
+| Fase | 1 |
+| Origen | `BUG-15` (auditoría [AUD-2026-12-25-01](auditorias/2026-12-25-bugs-live-movil-imagen.md)); relacionado `PERF-01`, `BUG-05` |
+| Tamaño | L |
+| Estado | Next |
+| Depende de | — |
+| Responsable | — |
+| Verificación | Pendiente — requiere tests, prueba real de subida en móvil/VPS y aprobación del usuario como último evaluador (anexo A). |
+
+**Criterios de aceptación**
+- `POST /analyze-image` valida/guarda el temporal y responde `202 {task_id}`; la inferencia y el guardado corren en segundo plano con estado/progreso en `TASKS`, semáforo adquirido con timeout dentro de la tarea y limpieza del temporal en `finally`.
+- La carga del detector/modelo ocurre fuera del event loop; se evalúa precarga opcional del modelo por defecto.
+- `images.js` usa `AbortController` para subida y polling, `X-Idempotency-Key`, polling a `/tasks/{task_id}` con reintentos tolerantes a timeouts transitorios, manejo de `visibilitychange`, parada ante 404/fallo, timeout total con mensaje claro y `showLoading(false)` garantizado.
+- `images.html` muestra barra/estado de progreso; las respuestas no JSON (502/504 de nginx) producen un mensaje útil.
+- Se actualizan `docs/es/API.md`, `docs/en/API.md`, `tests/test_image.py`, `tests/test_upload_security.py` y la configuración Nginx documentada en `DEPLOYMENT.md`.
+
+**Verificación**
+- `pytest tests/test_image.py tests/test_upload_security.py -q` (éxito, fallo, limpieza de temporales, idempotencia y concurrencia).
+- Subida real de imagen (incluida una grande) desde móvil contra VPS con red lenta simulada: progreso visible, nunca queda “Procesando…” infinito, resultado e historial correctos y reintento sin duplicados.
+- **Aprobación final del usuario** según el checklist del anexo A de la auditoría; registrar evidencia antes de pasar a `Done`.
+
+### TASK-035 — Investigar skills de testing de UI y definir evaluación final del usuario
+
+| Campo | Valor |
+|---|---|
+| Fase | 1 |
+| Origen | `CI-04` (auditoría [AUD-2026-12-25-01](auditorias/2026-12-25-bugs-live-movil-imagen.md)); relacionado `BUG-13`, `BUG-14`, `BUG-15` |
+| Tamaño | M |
+| Estado | Next |
+| Depende de | — |
+| Responsable | — |
+| Verificación | 2026-12-25 — Implementado: guía y comandos en `docs/es/TESTING.md` y `docs/en/TESTING.md`; suite E2E Playwright (`navigation`, `consistency`, `responsive`, `flows`, `accessibility`) con ventana visible por defecto, `slowMo`, timeouts y watchdog; `node scripts/run_e2e.mjs` en verde (56 tests). Pendiente: confirmación explícita del usuario sobre el criterio y checklist de aprobación; permanece en `Next`. |
+
+**Criterios de aceptación**
+- Investigar las skills/herramientas disponibles en el entorno (`impeccable`, `playwright-cli`, MCPs de navegador u otras) y documentar en `docs/es/TESTING.md` y `docs/en/TESTING.md` cuál usar, con comandos reproducibles y ejemplos.
+- El agente puede ejecutar directamente la app y detectar automáticamente: errores de consola/peticiones fallidas, overflow horizontal/solapamientos en viewports móviles, flujos funcionales críticos y comprobaciones básicas de accesibilidad.
+- Evidencia obligatoria por cambio de UI: capturas desktop+móvil, resultado de comprobaciones automáticas, consola/red sin errores y flujo funcional completado; se añaden tests E2E Playwright para los flujos críticos.
+- Documentar el **criterio de aceptación final del usuario como último evaluador** (checklist por hallazgo, escenarios y registro de aprobación, enlazado al anexo A de la auditoría) y hacerlo obligatorio para cerrar tareas de UI/live/imagen.
+
+**Verificación**
+- Seguir la guía documentada sobre una vista de ejemplo y aportar las evidencias que genere el agente.
+- `npx playwright test` (o el comando documentado) ejecuta los flujos críticos.
+- El usuario revisa y confirma explícitamente el criterio y el checklist de aprobación.
 
 ---
 

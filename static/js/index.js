@@ -2,7 +2,7 @@
   'use strict';
 
   const init = () => {
-    const cards = document.querySelectorAll('.glass-panel');
+    const cards = document.querySelectorAll('.surface-card');
     cards.forEach((card, i) => {
       card.style.setProperty('--card-index', i);
     });

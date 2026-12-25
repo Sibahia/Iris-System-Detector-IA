@@ -6,9 +6,14 @@ Apartado dedicado a las auditorías técnicas del proyecto (seguridad, correctit
 
 | ID | Fecha | Documento | Commit auditado | Críticos | Altos | Medios | Bajos | Estado |
 |----|-------|-----------|-----------------|----------|-------|--------|-------|--------|
-| AUD-2026-12-24-01 | 2026-12-24 | [Auditoría general](2026-12-24-auditoria-general.md) | `f317fee` (`feature/alejandro`) | 2 | 12 | 17 | 5 | Remediación en curso — 8 resueltos, 13 en progreso, 15 abiertos |
+| AUD-2026-12-24-01 | 2026-12-24 | [Auditoría general](2026-12-24-auditoria-general.md) | `f317fee` (`feature/alejandro`) | 2 | 12 | 17 | 5 | Remediación en curso - 8 resueltos, 13 en progreso, 15 abiertos |
+| AUD-2026-12-25-01 | 2026-12-25 | [Bugs de producción: live/cámara, responsive móvil y análisis de imagen](2026-12-25-bugs-live-movil-imagen.md) | `8781651` (`feature/alejandro`) | 0 | 3 | 1 | 0 | Abierta - 4 hallazgos, tareas `TASK-032` a `TASK-035` |
 
-> Estado global (2026-12-25): **36 hallazgos** (2 críticos, 12 altos, 17 medios, 5 bajos) — 8 resueltos, 13 en progreso y 15 abiertos. La auditoría original fue de solo lectura; los cambios de estado y su seguimiento están en el documento.
+> Estado global (2026-12-25): **40 hallazgos** (2 críticos, 15 altos, 18 medios, 5 bajos) - 8 resueltos, 13 en progreso y 19 abiertos. La auditoría original fue de solo lectura; los cambios de estado y su seguimiento están en cada documento.
+
+### Criterio de aceptación final del usuario
+
+Los hallazgos `BUG-13`, `BUG-14`, `BUG-15` y `CI-04` de la auditoría del 2026-12-25 requieren, además de la verificación automática del agente (tests, build, Playwright/capturas), la **aprobación explícita del usuario como último evaluador**. El checklist y el registro de aprobación están en el [anexo A de esa auditoría](2026-12-25-bugs-live-movil-imagen.md#anexo-a--criterio-de-aceptación-final-del-usuario-último-evaluador). Ninguna tarea de UI/live/imagen pasa a `Resuelto`/`Done` sin ese visto bueno registrado.
 
 ## Cómo leer una auditoría
 

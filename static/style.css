@@ -62,6 +62,10 @@ body {
     box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
 }
 
+.hidden {
+    display: none !important;
+}
+
 .flex-center {
     display: flex;
     align-items: center;
@@ -454,8 +458,33 @@ tr:hover td {
 /* Live Stream Grids */
 .stream-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(600px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(600px, 100%), 1fr));
     gap: 32px;
+}
+
+.live-settings {
+    padding: 24px;
+    border-radius: var(--radius-lg);
+    margin-bottom: 32px;
+}
+
+.live-actions {
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.live-stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-top: 1px solid var(--border-glass);
+    border-left: 1px solid var(--border-glass);
+}
+
+.live-stat {
+    padding: 16px;
+    text-align: center;
+    border-right: 1px solid var(--border-glass);
+    border-bottom: 1px solid var(--border-glass);
 }
 
 .stream-card {
@@ -543,5 +572,83 @@ tr:hover td {
 
     .results-grid {
         grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 640px) {
+    .container {
+        padding: 20px 16px;
+    }
+
+    .header {
+        margin-bottom: 24px;
+    }
+
+    .header h1 {
+        font-size: 28px;
+        line-height: 1.2;
+    }
+
+    .nav {
+        margin: 0 auto 24px;
+    }
+
+    .nav-link {
+        width: 100%;
+        padding: 10px 16px;
+        text-align: center;
+    }
+
+    .live-settings {
+        padding: 16px;
+        margin-bottom: 20px;
+    }
+
+    .settings-row {
+        gap: 12px;
+        margin-bottom: 20px;
+    }
+
+    .control-group {
+        flex: 1 1 100%;
+        width: 100%;
+        min-width: 0;
+    }
+
+    .control-group select,
+    .control-group input[type="text"] {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .live-actions {
+        gap: 10px;
+    }
+
+    .live-actions .btn {
+        flex: 1 1 100%;
+        width: 100%;
+    }
+
+    .stream-grid {
+        gap: 20px;
+    }
+
+    .stream-header {
+        padding: 12px 16px;
+    }
+
+    .stream-header .badge {
+        font-size: 10px;
+    }
+
+    .btn {
+        padding: 12px 20px;
+    }
+}
+
+@media (min-width: 641px) {
+    .live-stats {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
     }
 }

@@ -28,7 +28,7 @@ async function loadHistory() {
         renderPage();
     } catch (e) {
         console.error("Error cargando historial:", e);
-        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding: 20px; color: var(--error);">Error al cargar el historial</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" class="text-center py-5 text-error">Error al cargar el historial</td></tr>';
     } finally {
         if (loadingDiv) loadingDiv.style.display = 'none';
     }
@@ -46,7 +46,7 @@ function renderPage() {
     const pageItems = allItems.slice(start, end);
 
     if (!allItems || allItems.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding: 40px; color: var(--on-surface-variant);">No se encontraron registros</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" class="text-center py-10 text-on-surface-variant">No se encontraron registros</td></tr>';
     } else {
         tbody.innerHTML = pageItems.map(v => {
             const riskLevel = v.risk_level || 'normal';
@@ -89,20 +89,20 @@ function renderPage() {
             let actionHtml = '';
             if (type === 'video') {
                 actionHtml = `
-                    <button onclick="viewRecord(${v.id}, 'video')" class="bg-primary-container text-on-primary-container px-4 py-2 rounded-lg flex items-center gap-2 hover:brightness-110 transition-all font-bold text-sm">
+                    <button onclick="viewRecord(${v.id}, 'video')" class="btn-primary btn-sm">
                         <span class="material-symbols-outlined text-sm">play_arrow</span> Reproducir
                     </button>`;
             } else if (type === 'image') {
                 actionHtml = `
-                    <button onclick="viewRecord(${v.id}, 'image')" class="bg-primary-container text-on-primary-container px-4 py-2 rounded-lg flex items-center gap-2 hover:brightness-110 transition-all font-bold text-sm">
+                    <button onclick="viewRecord(${v.id}, 'image')" class="btn-primary btn-sm">
                         <span class="material-symbols-outlined text-sm">visibility</span> Ver
                     </button>`;
             }
             actionHtml += `
-                <button onclick="viewRecordJSON(${v.id}, '${type}')" title="Ver JSON" class="bg-white/10 text-on-surface px-3 py-2 rounded-lg hover:bg-white/20 transition-all flex items-center justify-center">
+                <button onclick="viewRecordJSON(${v.id}, '${type}')" title="Ver JSON" class="btn-secondary btn-sm">
                     <span class="material-symbols-outlined text-sm leading-none">data_object</span>
                 </button>
-                <button onclick="viewRecordCards(${v.id}, '${type}')" title="Ver Cards" class="bg-white/10 text-on-surface px-3 py-2 rounded-lg hover:bg-white/20 transition-all flex items-center justify-center">
+                <button onclick="viewRecordCards(${v.id}, '${type}')" title="Ver Cards" class="btn-secondary btn-sm">
                     <span class="material-symbols-outlined text-sm leading-none">dashboard</span>
                 </button>
                 <button onclick="deleteRecord(${v.id}, '${type}')" class="bg-error-container/20 text-error px-3 py-2 rounded-lg hover:bg-error-container transition-all flex items-center justify-center">
@@ -220,18 +220,6 @@ function syntaxHighlight(json) {
         .replace(/:(\s*)(null)/g, ':<span class="json-null">$2</span>');
 }
 
-function optimalGridCols(n, min, max) {
-    var best = max, bestScore = -Infinity;
-    for (var c = max; c >= min; c--) {
-        var rows = Math.ceil(n / c);
-        var fill = n / (c * rows);
-        var balance = Math.min(c, rows) / Math.max(c, rows);
-        var score = fill * 10 + balance;
-        if (score > bestScore) { bestScore = score; best = c; }
-    }
-    return best;
-}
-
 async function viewRecordJSON(id, type) {
     var modal = document.getElementById('json-detail-modal');
     var content = document.getElementById('json-detail-content');
@@ -300,8 +288,7 @@ function renderGroupedCards(classGroups, classCounts) {
     var groupNames = Object.keys(classGroups);
     if (groupNames.length === 0) return '<div class="text-center py-8 text-on-surface-variant">No hay grupos disponibles</div>';
 
-    var cols = optimalGridCols(groupNames.length, 2, 6);
-    var html = '<div class="grid gap-3" style="grid-template-columns: repeat(' + cols + ', minmax(0, 1fr));">';
+    var html = '<div class="modal-cards-grid">';
 
     groupNames.forEach(function (gName) {
         var g = classGroups[gName];
@@ -309,7 +296,7 @@ function renderGroupedCards(classGroups, classCounts) {
         var style = getGroupStyle(gName);
 
         if (total === 0) {
-            html += '<div class="rounded-xl p-3 flex flex-col gap-1 text-center justify-center opacity-35 border border-white/5 bg-white/[0.02] cursor-not-allowed select-none">' +
+            html += '<div class="surface-card p-3 flex flex-col gap-1 text-center justify-center opacity-35 border border-white/5 bg-white/[0.02] cursor-not-allowed select-none">' +
                 '<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider flex items-center justify-center gap-1">' +
                 '<span class="material-symbols-outlined text-sm">lock</span> ' + gName +
                 '</span>' +
@@ -324,7 +311,7 @@ function renderGroupedCards(classGroups, classCounts) {
                     '</div>';
             }).join('');
 
-            html += '<div class="glass-card p-stack-lg rounded-xl flex flex-col gap-1 ' + style.borderColor + '">' +
+            html += '<div class="surface-card p-stack-lg flex flex-col gap-1 ' + style.borderColor + '">' +
                 '<span class="font-label-sm text-label-sm text-on-surface-variant uppercase flex items-center justify-center gap-2">' +
                 '<span class="material-symbols-outlined text-sm ' + style.textColor + '">' + style.icon + '</span>' + gName +
                 '</span>' +
@@ -341,8 +328,7 @@ function renderGroupedCards(classGroups, classCounts) {
 function renderIndividualCards(modelClasses, classCounts) {
     if (modelClasses.length === 0) return '<div class="text-center py-8 text-on-surface-variant">No hay clases disponibles</div>';
 
-    var cols = optimalGridCols(modelClasses.length, 2, 6);
-    var html = '<div class="grid gap-3" style="grid-template-columns: repeat(' + cols + ', minmax(0, 1fr));">';
+    var html = '<div class="modal-cards-grid">';
 
     modelClasses.forEach(function (cls) {
         var count = classCounts[cls] || 0;
@@ -350,14 +336,14 @@ function renderIndividualCards(modelClasses, classCounts) {
         var style = getGroupStyle(nameLower);
 
         if (count === 0) {
-            html += '<div class="rounded-xl p-3 flex flex-col gap-1 text-center justify-center opacity-35 border border-white/5 bg-white/[0.02] cursor-not-allowed select-none">' +
+            html += '<div class="surface-card p-3 flex flex-col gap-1 text-center justify-center opacity-35 border border-white/5 bg-white/[0.02] cursor-not-allowed select-none">' +
                 '<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider flex items-center justify-center gap-1">' +
                 '<span class="material-symbols-outlined text-sm">lock</span> ' + cls +
                 '</span>' +
                 '<div class="text-on-surface-variant/30 text-label-sm font-medium">&mdash;</div>' +
                 '</div>';
         } else {
-            html += '<div class="glass-card p-stack-lg rounded-xl flex flex-col gap-1 ' + style.borderColor + '">' +
+            html += '<div class="surface-card p-stack-lg flex flex-col gap-1 ' + style.borderColor + '">' +
                 '<span class="font-label-sm text-label-sm text-on-surface-variant uppercase flex items-center justify-center gap-2">' +
                 '<span class="material-symbols-outlined text-sm ' + style.textColor + '">' + style.icon + '</span>' + cls +
                 '</span>' +
@@ -381,7 +367,10 @@ async function viewRecordCards(id, type) {
     if (!modal || !content) return;
 
     title.textContent = 'Lista de Clases — Registro #' + id + ' (' + type + ')';
-    if (toggle) toggle.style.display = 'flex';
+    if (toggle) {
+        toggle.classList.remove('hidden');
+        toggle.classList.add('flex');
+    }
     content.innerHTML = '<div class="text-center py-8 text-on-surface-variant">Cargando...</div>';
     modal.classList.remove('hidden');
     modal.classList.add('flex');
@@ -417,10 +406,14 @@ function setCardsView(mode) {
     _currentViewMode = mode;
     var groupedBtn = document.getElementById('view-grouped-btn');
     var individualBtn = document.getElementById('view-individual-btn');
-    if (groupedBtn) groupedBtn.classList.toggle('bg-primary-container', mode === 'grouped');
-    if (groupedBtn) groupedBtn.classList.toggle('bg-white/10', mode !== 'grouped');
-    if (individualBtn) individualBtn.classList.toggle('bg-primary-container', mode === 'individual');
-    if (individualBtn) individualBtn.classList.toggle('bg-white/10', mode !== 'individual');
+    if (groupedBtn) {
+        groupedBtn.classList.toggle('btn-primary', mode === 'grouped');
+        groupedBtn.classList.toggle('btn-secondary', mode !== 'grouped');
+    }
+    if (individualBtn) {
+        individualBtn.classList.toggle('btn-primary', mode === 'individual');
+        individualBtn.classList.toggle('btn-secondary', mode !== 'individual');
+    }
     renderCurrentView();
 }
 
@@ -431,7 +424,10 @@ function closeCardsDetailModal() {
         modal.classList.add('hidden');
         modal.classList.remove('flex');
     }
-    if (toggle) toggle.style.display = 'none';
+    if (toggle) {
+        toggle.classList.add('hidden');
+        toggle.classList.remove('flex');
+    }
     _currentData = null;
 }
 
@@ -447,9 +443,6 @@ function initLiveSearch() {
 document.addEventListener('DOMContentLoaded', () => {
     loadHistory();
     initLiveSearch();
-
-    const clearBtn = document.querySelector('button.bg-white\\/10');
-    if (clearBtn) clearBtn.onclick = clearFilters;
 
     const typeSelect = document.getElementById('filter-type');
     if (typeSelect) typeSelect.addEventListener('change', loadHistory);
