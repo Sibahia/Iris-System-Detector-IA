@@ -9,6 +9,9 @@ import pytest
 # touched by the test suite (database.py calls init_database() on import).
 _SESSION_TMP = tempfile.mkdtemp(prefix="iris-tests-")
 os.environ["IRIS_DB_PATH"] = os.path.join(_SESSION_TMP, "test_anomaly_history.db")
+# Evita cargar/compilar modelos reales en la suite unitaria; los tests de
+# precarga lo habilitan explícitamente con monkeypatch.
+os.environ.setdefault("IRIS_PRELOAD_MODEL", "0")
 
 
 def pytest_sessionfinish(session, exitstatus):

@@ -428,7 +428,7 @@ class OpenVINOYOLO:
         model_path: str | os.PathLike[str],
         device: str = "cpu",
         *,
-        auto_export: bool = True,
+        auto_export: bool = False,
     ) -> None:
         self.model_path = str(model_path)
         self.model_dir = resolve_openvino_model_dir(

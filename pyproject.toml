@@ -25,6 +25,7 @@ dev = [
     "pytest-cov>=5.0",
     "httpx>=0.27",
     "ruff>=0.8",
+    "pyinstaller>=6.10",
 ]
 # Solo necesario para exportar modelos .pt nuevos a OpenVINO.
 export = [

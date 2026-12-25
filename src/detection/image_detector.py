@@ -24,7 +24,7 @@ class YOLOImageDetector:
         self.device = device
         self.model_path = model_path
 
-        self.model = OpenVINOYOLO(model_path, device=device)
+        self.model = OpenVINOYOLO(model_path, device=device, auto_export=False)
 
         model_name_for_mapping = os.path.basename(self.model_path) if self.model_path else None
         mapping = classify_classes(self.model.names, model_name=model_name_for_mapping)

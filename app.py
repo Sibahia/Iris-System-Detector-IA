@@ -4,13 +4,16 @@ import tempfile
 import time
 import uuid
 import json
+import hmac
+import shutil
 from datetime import datetime
-from typing import List, Optional, Dict, Any
+from pathlib import Path
+from typing import Optional, Dict, Any
 from contextlib import asynccontextmanager
 import uvicorn
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, UploadFile, HTTPException, Query, BackgroundTasks, Request, Header
-from fastapi.responses import JSONResponse, HTMLResponse, FileResponse, StreamingResponse
+from fastapi.responses import JSONResponse, HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 import asyncio
 import threading
@@ -19,6 +22,24 @@ import logging
 import mimetypes
 
 load_dotenv()
+
+BASE_DIR_RAW = os.path.dirname(os.path.abspath(__file__))
+if os.path.join(BASE_DIR_RAW, "src") not in sys.path:
+    sys.path.insert(0, os.path.join(BASE_DIR_RAW, "src"))
+
+try:  # import como paquete (tests con PYTHONPATH=.) o como script
+    from src.config import APP_VERSION, ensure_runtime_dirs, get_settings
+    from src.auth import AuthMiddleware
+    from src.runtime import request_shutdown
+except ImportError:  # pragma: no cover - src/ directamente en sys.path
+    from config import APP_VERSION, ensure_runtime_dirs, get_settings
+    from auth import AuthMiddleware
+    from runtime import request_shutdown
+
+API_VERSION = "1.0"
+API_MIN = "1.0"
+
+_settings = get_settings()
 
 env_value = os.getenv("EMAIL_CONFIG", "false").lower()
 MODEL_SIZE = os.getenv("MODEL_SIZE", "s")
@@ -34,11 +55,12 @@ MAX_IMAGE_FILE_SIZE_MB = int(os.getenv("IMAGE_MAX_FILE_SIZE_MB", "20"))
 MAX_IMAGE_FILE_SIZE = MAX_IMAGE_FILE_SIZE_MB * 1024 * 1024
 MAX_IMAGE_PIXELS = int(os.getenv("MAX_IMAGE_PIXELS", "50000000"))
 MAX_IMAGE_DIMENSION = int(os.getenv("MAX_IMAGE_DIMENSION", "10000"))
+LOG_LEVEL = _settings.log_level
 UPLOAD_CHUNK_SIZE = 1024 * 1024
 MAGIC_HEADER_SIZE = 4096
 _last_health_log_time = 0
-
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "src"))
+_startup_ready = False
+_preload_status: Dict[str, Any] = {"state": "pending"}
 
 # Importaciones de la base de datos extendida
 from storage.database import (
@@ -81,7 +103,10 @@ class JSONFormatter(logging.Formatter):
 
 handler = logging.StreamHandler()
 handler.setFormatter(JSONFormatter())
-logging.basicConfig(level=logging.INFO, handlers=[handler])
+logging.basicConfig(
+    level=getattr(logging, str(_settings.log_level).upper(), logging.INFO),
+    handlers=[handler],
+)
 
 memory_log_handler = MemoryLogHandler(capacity=500)
 memory_log_handler.setLevel(logging.INFO)
@@ -98,16 +123,13 @@ logging.getLogger("uvicorn.access").addFilter(UvicornAccessFilter())
 
 logger = logging.getLogger(__name__)
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-TEMPLATES_DIR = os.path.join(BASE_DIR, "templates")
-STATIC_DIR = os.path.join(BASE_DIR, "static")
-VIDEOS_DIR = os.path.join(STATIC_DIR, "videos")
-IMAGES_DIR = os.path.join(STATIC_DIR, "images") 
-MODELS_DIR = os.path.join(BASE_DIR, "models") # Nueva carpeta de modelos personalizados
-
-os.makedirs(VIDEOS_DIR, exist_ok=True)
-os.makedirs(IMAGES_DIR, exist_ok=True)
-os.makedirs(MODELS_DIR, exist_ok=True)
+BASE_DIR = str(_settings.base_dir)
+TEMPLATES_DIR = str(_settings.templates_dir)
+STATIC_DIR = str(_settings.static_dir)
+VIDEOS_DIR = str(_settings.videos_dir)
+IMAGES_DIR = str(_settings.images_dir)
+MODELS_DIR = str(_settings.models_dir)  # carpeta de modelos (read-only en escritorio)
+TMP_DIR = str(_settings.tmp_dir) if _settings.tmp_dir is not None else None
 
 # Catálogo inicial de compatibilidad; los endpoints consultan el registro
 # dinámico en cada petición para detectar modelos añadidos en caliente.
@@ -255,6 +277,45 @@ def _remove_temp_file(path: Optional[str]):
         logger.warning("No se pudo eliminar el archivo temporal %s: %s", path, exc)
 
 
+def _new_upload_temp_file(suffix: str):
+    if TMP_DIR:
+        os.makedirs(TMP_DIR, exist_ok=True)
+    return tempfile.NamedTemporaryFile(delete=False, suffix=suffix, dir=TMP_DIR)
+
+
+def _is_within_directory(path: str, root: str) -> bool:
+    try:
+        resolved_child = Path(path).resolve()
+        resolved_root = Path(root).resolve()
+        if resolved_child == resolved_root:
+            return False
+        resolved_child.relative_to(resolved_root)
+        return True
+    except (ValueError, OSError):
+        return False
+
+
+def _validate_media_path(path: Optional[str], allowed_roots) -> Optional[str]:
+    """Valida que una ruta a borrar esté dentro de los directorios de medios."""
+    if not path:
+        return None
+    if not any(_is_within_directory(path, root) for root in allowed_roots):
+        raise HTTPException(400, "Ruta de archivo fuera del directorio de medios permitido")
+    return path
+
+
+def _delete_media_file(path: Optional[str], allowed_roots) -> None:
+    safe_path = _validate_media_path(path, allowed_roots)
+    if not safe_path:
+        return
+    try:
+        os.remove(safe_path)
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        logger.warning("No se pudo eliminar el archivo %s: %s", safe_path, exc)
+
+
 async def _stream_upload_to_file(upload: UploadFile, dest, max_size: int, max_size_mb: int) -> bytes:
     """Write an upload to disk in chunks, enforcing the size limit incrementally.
 
@@ -302,22 +363,75 @@ def _validate_image_file(path: str):
 # =====================================================================
 # LIFESPAN MANAGEMENT (MANEJADOR DE CONTEXTO)
 # =====================================================================
+def _preload_default_model() -> Dict[str, Any]:
+    """Precarga el modelo OpenVINO por defecto sin exportar nada en runtime."""
+    catalog = _get_model_catalog()
+    models = catalog.get("models") or []
+    if not models:
+        return {
+            "state": "unavailable",
+            "reason": "sin modelos OpenVINO listos",
+        }
+    default_model = catalog.get("default") or models[0]
+    model_path = os.path.join(MODELS_DIR, default_model)
+    try:
+        from detection.yolo_detector import get_yolo_detector
+
+        detector = get_yolo_detector(
+            model_size=MODEL_SIZE,
+            model_path=model_path,
+            device=DEVICE,
+            confidence_threshold=CONFIDENCE_THRESHOLD,
+            crowd_threshold=CROWD_THRESHOLD,
+            loiter_threshold_seconds=LOITER_THRESHOLD,
+        )
+        try:
+            import numpy as np
+
+            detector.model.predict(
+                np.zeros((64, 64, 3), dtype=np.uint8), conf=0.99
+            )
+        except Exception:  # noqa: BLE001 - el calentamiento es best-effort
+            logger.warning("No se pudo calentar el modelo %s", default_model, exc_info=True)
+        return {"state": "ok", "model": default_model}
+    except Exception as exc:  # noqa: BLE001 - modelo ausente/corrupto no tumba el worker
+        logger.warning("No se pudo precargar el modelo %s: %s", default_model, exc)
+        return {"state": "error", "model": default_model, "error": str(exc)}
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    global _startup_ready, _preload_status
     # Evento de inicialización (Startup)
+    _startup_ready = False
+    settings = ensure_runtime_dirs()
     init_database()
     _cleanup_expired_tasks()
+    if settings.preload_model:
+        _preload_status = await asyncio.to_thread(_preload_default_model)
+    else:
+        _preload_status = {"state": "disabled"}
+    _startup_ready = True
     logger.info("Application started successfully via lifespan context")
-    yield
-    # Aquí puedes agregar lógica de cierre (Shutdown) si es necesario en el futuro
-    logger.info("Application shutting down")
+    try:
+        yield
+    finally:
+        _startup_ready = False
+        try:
+            from detection.live_stream import stop_all_streams
+
+            stop_all_streams()
+        except Exception:  # noqa: BLE001 - limpieza best-effort
+            logger.exception("Error cerrando streams activos")
+        logger.info("Application shutting down")
 
 app = FastAPI(
     title="Iris System Detector",
     description="YOLOv8/YOLO11-based video and image anomaly detection",
-    version="4.0.0",
+    version=APP_VERSION,
     lifespan=lifespan
 )
+app.add_middleware(AuthMiddleware)
 
 mimetypes.add_type("video/mp4", ".mp4")
 mimetypes.add_type("video/x-msvideo", ".avi")
@@ -378,6 +492,10 @@ async def global_exception_handler(request: Request, exc: Exception):
     )
 
 
+# Montajes separados: medios mutables (data dir) antes del prefijo general de
+# recursos read-only, conservando las URLs /static/videos y /static/images.
+app.mount("/static/videos", StaticFiles(directory=VIDEOS_DIR, check_dir=False), name="videos")
+app.mount("/static/images", StaticFiles(directory=IMAGES_DIR, check_dir=False), name="images")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 TASKS = {}
@@ -655,24 +773,30 @@ async def view_contributors():
 
 @app.get("/health")
 async def health():
-    import shutil
     from storage.database import get_connection
 
     health_status = {
         "status": "healthy",
         "version": app.version,
+        "api_min": API_MIN,
+        "ready": False,
+        "pid": os.getpid(),
         "timestamp": datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%S.") + "Z",
         "checks": {}
     }
 
+    database_ok = False
     try:
         conn = get_connection()
         conn.execute("SELECT 1")
         conn.close()
         health_status["checks"]["database"] = "ok"
+        database_ok = True
     except Exception:
         health_status["checks"]["database"] = "error"
         health_status["status"] = "degraded"
+
+    health_status["ready"] = bool(_startup_ready and database_ok)
 
     try:
         usage = shutil.disk_usage(BASE_DIR)
@@ -697,9 +821,35 @@ async def health():
         health_status["checks"]["models_invalid"] = [
             item["name"] for item in catalog["invalid"]
         ]
+    health_status["checks"]["preload"] = _preload_status.get("state", "unknown")
+    if _preload_status.get("error"):
+        health_status["checks"]["preload_error"] = _preload_status["error"]
 
     status_code = 200 if health_status["status"] == "healthy" else 503
     return JSONResponse(content=health_status, status_code=status_code)
+
+
+@app.post("/internal/shutdown", status_code=202)
+async def internal_shutdown(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    x_iris_session: Optional[str] = Header(None),
+):
+    """Apagado limpio del worker (solo si IRIS_SESSION_TOKEN está definido)."""
+    expected = os.getenv("IRIS_SESSION_TOKEN", "").strip()
+    if not expected:
+        raise HTTPException(404, "Endpoint de apagado deshabilitado")
+
+    supplied = x_iris_session
+    if not supplied:
+        auth_header = request.headers.get("authorization", "")
+        if auth_header.lower().startswith("bearer "):
+            supplied = auth_header[7:].strip()
+    if not supplied or not hmac.compare_digest(supplied, expected):
+        raise HTTPException(401, "Token de sesión inválido")
+
+    background_tasks.add_task(request_shutdown, "http")
+    return {"status": "shutting_down"}
 
 
 @app.get("/api/logs")
@@ -760,7 +910,7 @@ async def analyze_yolo(
     ext = validate_upload_metadata(safe_filename, file.content_type or "", "video")
     temp_path = None
     try:
-        temp = tempfile.NamedTemporaryFile(delete=False, suffix=ext)
+        temp = _new_upload_temp_file(ext)
         temp_path = temp.name
         with temp:
             header = await _stream_upload_to_file(file, temp, MAX_FILE_SIZE, MAX_FILE_SIZE_MB)
@@ -841,11 +991,10 @@ async def get_history_item(video_id: int):
 @app.delete("/history/{video_id}")
 async def delete_history_item(video_id: int):
     video = get_video_by_id(video_id)
-    if video and video.get("output_video_path"):
-        try:
-            os.remove(video["output_video_path"])
-        except:
-            pass
+    if not video:
+        raise HTTPException(404, "Video no encontrado")
+
+    _delete_media_file(video.get("output_video_path"), (VIDEOS_DIR,))
 
     success = delete_video(video_id)
     if not success:
@@ -879,7 +1028,7 @@ async def analyze_image(
     ext = validate_upload_metadata(safe_filename, file.content_type or "", "image")
     temp_path = None
     try:
-        temp_input = tempfile.NamedTemporaryFile(delete=False, suffix=ext)
+        temp_input = _new_upload_temp_file(ext)
         temp_path = temp_input.name
         with temp_input:
             header = await _stream_upload_to_file(
@@ -1013,6 +1162,12 @@ async def get_image_history_item(image_id: int):
 @app.delete("/image-history/{image_id}")
 async def delete_image_history_item(image_id: int):
     """Elimina la imagen de la BD y purga su archivo de disco"""
+    image = get_image_by_id(image_id)
+    if not image:
+        raise HTTPException(404, "Imagen no encontrada")
+
+    _delete_media_file(image.get("output_path"), (IMAGES_DIR,))
+
     success = delete_image(image_id)
     if not success:
         raise HTTPException(404, "Imagen no encontrada")
@@ -1133,7 +1288,7 @@ async def get_record_detail(record_type: str, record_id: int):
         record["class_counts"] = class_counts
 
         model_name = record.get("model_name") or record.get("model_used", "")
-        native_names = get_native_class_names_for_model(model_name)
+        native_names = get_native_class_names_for_model(model_name, MODELS_DIR)
         if not native_names:
             native_names = list(class_counts.keys())
         record["model_classes"] = native_names
@@ -1148,7 +1303,7 @@ async def get_record_detail(record_type: str, record_id: int):
             raise HTTPException(404, "Imagen no encontrada")
         record["record_type"] = "image"
         model_name = record.get("model_used", "")
-        native_names = get_native_class_names_for_model(model_name)
+        native_names = get_native_class_names_for_model(model_name, MODELS_DIR)
         if not native_names:
             native_names = record.get("detected_classes", [])
         record["model_classes"] = native_names
@@ -1168,7 +1323,7 @@ async def get_record_detail(record_type: str, record_id: int):
             raise HTTPException(404, "Stream no encontrado")
         record["record_type"] = "stream"
         model_name = record.get("model_name") or record.get("model_used", "")
-        native_names = get_native_class_names_for_model(model_name)
+        native_names = get_native_class_names_for_model(model_name, MODELS_DIR)
         record["model_classes"] = native_names
         class_counts = record.get("class_counts", {})
         if isinstance(class_counts, str):
@@ -1317,8 +1472,13 @@ async def live_status(stream_id: str):
 
 @app.get("/live/cameras")
 async def detect_cameras():
-    from detection.live_stream import detect_cameras
-    return detect_cameras()
+    from detection.live_stream import detect_cameras as scan_cameras
+
+    try:
+        return await asyncio.wait_for(asyncio.to_thread(scan_cameras), timeout=1.5)
+    except asyncio.TimeoutError:
+        logger.warning("Detección de cámaras agotó el tiempo límite")
+        return []
 
 
 if __name__ == "__main__":

@@ -69,7 +69,7 @@ class YOLOAnomalyDetector:
         if model_path is None and not os.path.isabs(model_name) and not os.path.exists(model_name):
             if is_model_available(model_name, MODELS_DIR):
                 model_name = os.path.join(MODELS_DIR, model_name)
-        self.model = OpenVINOYOLO(model_name, device=device)
+        self.model = OpenVINOYOLO(model_name, device=device, auto_export=False)
 
         model_name_for_mapping = os.path.basename(self.model_path) if self.model_path else None
         mapping = classify_classes(self.model.names, model_name=model_name_for_mapping)
