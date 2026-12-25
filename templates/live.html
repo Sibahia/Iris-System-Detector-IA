@@ -1,340 +1,116 @@
-<!DOCTYPE html>
-<html lang="es">
+<!-- @include partials/head.html -->
+<!-- @include partials/header.html -->
 
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Monitoreo en Vivo - Detección de Anomalías</title>
-    <link rel="stylesheet" href="/static/style.css">
-    <style>
-        .stream-video {
-            aspect-ratio: 16/9;
-            background: #000;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            position: relative;
-        }
+    <main class="app-main">
+        <div class="w-full max-w-4xl mx-auto flex flex-col gap-6 md:gap-stack-xl">
+            <header class="app-page-header">
+                <h1 class="page-title">Monitoreo en Vivo</h1>
+                <p class="page-subtitle">
+                    Configura la fuente de video y supervisa las detecciones en tiempo real.
+                </p>
+            </header>
 
-        .stream-video img {
-            width: 100%;
-            height: 100%;
-            object-fit: contain;
-        }
-
-        .stream-placeholder {
-            color: var(--text-secondary);
-        }
-
-        .status-dot {
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            background: var(--text-secondary);
-            margin-right: 6px;
-        }
-
-        .status-dot.live {
-            background: var(--success);
-            box-shadow: 0 0 10px var(--success);
-            animation: pulse 2s infinite;
-        }
-
-        .status-dot.alert {
-            background: var(--danger);
-            box-shadow: 0 0 10px var(--danger);
-            animation: pulse 0.5s infinite;
-        }
-
-        @keyframes pulse {
-
-            0%,
-            100% {
-                opacity: 1;
-            }
-
-            50% {
-                opacity: 0.5;
-            }
-        }
-
-        .toast-alert {
-            position: fixed;
-            top: 24px;
-            right: 24px;
-            background: rgba(15, 23, 42, 0.9);
-            border: 1px solid var(--danger);
-            border-left: 4px solid var(--danger);
-            padding: 16px 24px;
-            border-radius: var(--radius-md);
-            backdrop-filter: blur(12px);
-            z-index: 1000;
-            transform: translateX(150%);
-            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-
-        .toast-alert.show {
-            transform: translateX(0);
-        }
-    </style>
-</head>
-
-<body>
-    <div class="container">
-        <header class="header">
-            <h1>&#128308; Monitoreo en Vivo</h1>
-            <nav class="nav">
-                <a href="/" class="nav-link">&#8592; Volver al Panel</a>
-            </nav>
-        </header>
-
-        <div id="toast-alert" class="toast-alert">
-            <span style="font-size: 24px;">&#128680;</span>
-            <div>
-                <div style="font-weight: 700; color: var(--danger);">ANOMALÍA DETECTADA</div>
-                <div id="alert-detail" style="font-size: 13px; color: var(--text-secondary);">Incidente de Tráfico</div>
-            </div>
-            <button class="btn btn-sm btn-secondary" onclick="dismissAlert()"
-                style="margin-left: 12px;">Descartar</button>
-        </div>
-
-        <div class="glass" style="padding: 24px; border-radius: var(--radius-lg); margin-bottom: 32px;">
-            <div class="settings-row">
-                <div class="control-group">
-                    <label>Fuente de Video</label>
-                    <select id="sourceType" onchange="updateSourceInput()">
-                        <option value="webcam">Webcam Local</option>
-                        <option value="rtsp">Cámara RTSP / IP</option>
-                        <option value="http">Stream HTTP</option>
-                    </select>
-                </div>
-
-                <div class="control-group" id="webcamSelect">
-                    <label>Seleccionar Cámara</label>
-                    <select id="cameraIndex">
-                        <option value="0">Cámara 0 (Predeterminada)</option>
-                        <option value="1">Cámara 1 (Externa)</option>
-                    </select>
-                </div>
-
-                <div class="control-group" id="urlInput" style="display:none;">
-                    <label>URL del Stream</label>
-                    <input type="text" id="streamUrl" placeholder="rtsp://usuario:pass@ip:554/stream"
-                        style="width: 300px;">
-                </div>
-
-                <div class="control-group">
-                    <label>Sensibilidad</label>
-                    <select id="threshold">
-                        <option value="2">Alta (2+ Personas)</option>
-                        <option value="3" selected>Media (3+ Personas)</option>
-                        <option value="5">Baja (5+ Personas)</option>
-                    </select>
-                </div>
-            </div>
-
-            <div id="live-error-message" class="hidden" style="margin-bottom: 16px; padding: 12px 20px; background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: 8px; color: #ef4444; text-align: center;"></div>
-
-            <div class="flex-center" style="gap: 16px;">
-                <button id="startBtn" class="btn btn-primary" onclick="startStream()">Iniciar Monitoreo &#9654;</button>
-                <button id="stopBtn" class="btn btn-danger" onclick="stopStream()" style="display:none;">Detener Stream
-                    &#9209;</button>
-            </div>
-        </div>
-
-        <div class="stream-grid">
-            <div class="stream-card glass">
-                <div class="stream-header flex-between">
-                    <div class="flex-center">
-                        <span id="status-dot" class="status-dot"></span>
-                        <span id="status-text"
-                            style="font-weight: 600; font-size: 14px; color: var(--text-secondary);">Desconectado</span>
-                    </div>
-                    <span class="badge badge-warning" style="font-size: 11px;">CAM-01</span>
-                </div>
-
-                <div class="stream-video">
-                    <img id="stream-img" style="display:none;">
-                    <div id="placeholder" class="stream-placeholder">
-                        <div style="font-size: 48px; opacity: 0.2; margin-bottom: 16px;">&#128249;</div>
-                        Esperando señal de video...
-                    </div>
-                </div>
-
-                <div
-                    style="display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--border-glass);">
-                    <div style="padding: 16px; text-align: center; border-right: 1px solid var(--border-glass);">
-                        <div style="font-size: 11px; text-transform: uppercase; color: var(--text-secondary);">FPS</div>
-                        <div id="stat-fps" style="font-weight: 700; color: var(--text-primary);">0</div>
-                    </div>
-                    <div style="padding: 16px; text-align: center; border-right: 1px solid var(--border-glass);">
-                        <div style="font-size: 11px; text-transform: uppercase; color: var(--text-secondary);">Personas
+            <section class="surface-card p-4 md:p-card-padding flex flex-col gap-4 md:gap-6">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <div class="flex flex-col gap-2">
+                        <label for="sourceType" class="field-label">Fuente de Video</label>
+                        <div class="relative">
+                            <select id="sourceType" onchange="updateSourceInput()" class="input-field pr-10 cursor-pointer">
+                                <option value="webcam">Webcam Local</option>
+                                <option value="rtsp">Cámara RTSP / IP</option>
+                                <option value="http">Stream HTTP</option>
+                            </select>
+                            <span class="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-on-surface-variant text-sm" aria-hidden="true">expand_more</span>
                         </div>
-                        <div id="stat-people" style="font-weight: 700; color: var(--text-accent);">0</div>
                     </div>
-                    <div style="padding: 16px; text-align: center; border-right: 1px solid var(--border-glass);">
-                        <div style="font-size: 11px; text-transform: uppercase; color: var(--text-secondary);">Vehículos
+
+                    <div class="flex flex-col gap-2" id="webcamSelect">
+                        <label for="cameraIndex" class="field-label">Seleccionar Cámara</label>
+                        <div class="relative">
+                            <select id="cameraIndex" class="input-field pr-10 cursor-pointer">
+                                <option value="0">Cámara 0 (Predeterminada)</option>
+                                <option value="1">Cámara 1 (Externa)</option>
+                            </select>
+                            <span class="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-on-surface-variant text-sm" aria-hidden="true">expand_more</span>
                         </div>
-                        <div id="stat-vehicles" style="font-weight: 700; color: var(--text-primary);">0</div>
                     </div>
-                    <div style="padding: 16px; text-align: center;">
-                        <div style="font-size: 11px; text-transform: uppercase; color: var(--text-secondary);">Estado
+
+                    <div class="hidden flex-col gap-2" id="urlInput">
+                        <label for="streamUrl" class="field-label">URL del Stream</label>
+                        <input type="text" id="streamUrl" placeholder="rtsp://usuario:pass@ip:554/stream" class="input-field">
+                    </div>
+
+                    <div class="flex flex-col gap-2">
+                        <label for="threshold" class="field-label">Sensibilidad</label>
+                        <div class="relative">
+                            <select id="threshold" class="input-field pr-10 cursor-pointer">
+                                <option value="2">Alta (2+ Personas)</option>
+                                <option value="3" selected>Media (3+ Personas)</option>
+                                <option value="5">Baja (5+ Personas)</option>
+                            </select>
+                            <span class="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-on-surface-variant text-sm" aria-hidden="true">expand_more</span>
                         </div>
-                        <div id="stat-status" style="font-weight: 700; color: var(--success);">OK</div>
                     </div>
                 </div>
-            </div>
+
+                <div id="live-error-message" class="alert-error hidden"></div>
+
+                <div class="flex flex-wrap justify-center gap-4">
+                    <button id="startBtn" class="btn-primary w-full sm:w-auto" onclick="startStream()">Iniciar Monitoreo ▶</button>
+                    <button id="stopBtn" class="btn-danger w-full sm:w-auto hidden" onclick="stopStream()">Detener Stream ⏹</button>
+                </div>
+            </section>
+
+            <section class="surface-card overflow-hidden">
+                <div class="flex items-center justify-between gap-3 px-4 md:px-6 py-3 md:py-4 border-b border-white/10">
+                    <div class="flex items-center gap-2">
+                        <span id="status-dot" class="w-2 h-2 rounded-full bg-white/30"></span>
+                        <span id="status-text" class="font-label-sm text-label-sm font-semibold uppercase text-on-surface-variant">Desconectado</span>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-md text-[11px] font-semibold uppercase tracking-wider bg-amber-500/10 text-amber-300 border border-amber-500/20">CAM-01</span>
+                </div>
+
+                <div class="live-video-frame">
+                    <img id="stream-img" class="hidden w-full h-full object-contain" alt="Señal de video en vivo">
+                    <div id="placeholder" class="absolute inset-0 flex flex-col items-center justify-center gap-4 text-center text-on-surface-variant/70">
+                        <span class="material-symbols-outlined text-5xl opacity-30" aria-hidden="true">videocam_off</span>
+                        <p>Esperando señal de video...</p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 md:grid-cols-4 border-t border-white/10">
+                    <div class="p-4 text-center border-r border-b md:border-b-0 border-white/10">
+                        <div class="font-label-sm text-label-sm uppercase text-on-surface-variant/70">FPS</div>
+                        <div id="stat-fps" class="font-headline-md text-xl md:text-headline-md font-bold text-on-surface">0</div>
+                    </div>
+                    <div class="p-4 text-center md:border-r border-b md:border-b-0 border-white/10">
+                        <div class="font-label-sm text-label-sm uppercase text-on-surface-variant/70">Personas</div>
+                        <div id="stat-people" class="font-headline-md text-xl md:text-headline-md font-bold text-primary">0</div>
+                    </div>
+                    <div class="p-4 text-center border-r border-white/10">
+                        <div class="font-label-sm text-label-sm uppercase text-on-surface-variant/70">Vehículos</div>
+                        <div id="stat-vehicles" class="font-headline-md text-xl md:text-headline-md font-bold text-on-surface">0</div>
+                    </div>
+                    <div class="p-4 text-center">
+                        <div class="font-label-sm text-label-sm uppercase text-on-surface-variant/70">Estado</div>
+                        <div id="stat-status" class="font-headline-md text-xl md:text-headline-md font-bold text-green-400">OK</div>
+                    </div>
+                </div>
+            </section>
         </div>
+    </main>
+
+    <div id="toast-alert" class="live-toast" role="alert">
+        <span class="material-symbols-outlined text-red-400 text-2xl" aria-hidden="true">warning</span>
+        <div>
+            <div class="font-bold text-red-400">ANOMALÍA DETECTADA</div>
+            <div id="alert-detail" class="text-sm text-on-surface-variant">Incidente de Tráfico</div>
+        </div>
+        <button class="btn-secondary btn-sm ml-3" onclick="dismissAlert()">Descartar</button>
     </div>
 
-    <script>
-        let isStreaming = false;
-        let statusInterval = null;
+<!-- @include partials/footer.html -->
 
-        function showLiveError(msg) {
-            var el = document.getElementById('live-error-message');
-            if (!el) return;
-            el.textContent = msg;
-            el.classList.remove('hidden');
-            clearTimeout(el._hideTimer);
-            el._hideTimer = setTimeout(function () { el.classList.add('hidden'); }, 8000);
-        }
-
-        function updateSourceInput() {
-            const type = document.getElementById('sourceType').value;
-            document.getElementById('webcamSelect').style.display = type === 'webcam' ? 'flex' : 'none';
-            document.getElementById('urlInput').style.display = type !== 'webcam' ? 'flex' : 'none';
-        }
-
-        async function startStream() {
-            const type = document.getElementById('sourceType').value;
-            const threshold = document.getElementById('threshold').value;
-            const btn = document.getElementById('startBtn');
-            const originalText = btn.innerHTML;
-
-            btn.innerHTML = 'Conectando...';
-            btn.disabled = true;
-
-            let source;
-            if (type === 'webcam') {
-                source = document.getElementById('cameraIndex').value;
-            } else {
-                source = document.getElementById('streamUrl').value;
-                if (!source) {
-                    showLiveError('Por favor ingresa la URL del stream');
-                    btn.innerHTML = originalText;
-                    btn.disabled = false;
-                    return;
-                }
-            }
-
-            try {
-                const response = await fetch('/live/start', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        stream_id: 'main',
-                        source: source,
-                        crowd_threshold: parseInt(threshold)
-                    })
-                });
-
-                const data = await response.json();
-
-                if (data.success) {
-                    isStreaming = true;
-                    document.getElementById('startBtn').style.display = 'none';
-                    document.getElementById('stopBtn').style.display = 'block';
-                    document.getElementById('placeholder').style.display = 'none';
-                    document.getElementById('stream-img').style.display = 'block';
-                    document.getElementById('stream-img').src = '/live/feed/main?' + Date.now();
-
-                    document.getElementById('status-dot').className = 'status-dot live';
-                    document.getElementById('status-text').textContent = 'EN VIVO';
-                    document.getElementById('status-text').style.color = 'var(--success)';
-
-                    statusInterval = setInterval(updateStatus, 1000);
-                } else {
-                    showLiveError('Error al iniciar: ' + (data.error || 'Error desconocido'));
-                }
-            } catch (error) {
-                showLiveError('Error de conexión: ' + error.message);
-            }
-
-            btn.innerHTML = originalText;
-            btn.disabled = false;
-        }
-
-        async function stopStream() {
-            try {
-                await fetch('/live/stop', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ stream_id: 'main' })
-                });
-            } catch (e) { }
-
-            isStreaming = false;
-            document.getElementById('startBtn').style.display = 'block';
-            document.getElementById('stopBtn').style.display = 'none';
-            document.getElementById('placeholder').style.display = 'flex';
-            document.getElementById('stream-img').style.display = 'none';
-
-            document.getElementById('status-dot').className = 'status-dot';
-            document.getElementById('status-text').textContent = 'DESCONECTADO';
-            document.getElementById('status-text').style.color = 'var(--text-secondary)';
-
-            if (statusInterval) {
-                clearInterval(statusInterval);
-                statusInterval = null;
-            }
-        }
-
-        async function updateStatus() {
-            if (!isStreaming) return;
-
-            try {
-                const response = await fetch('/live/status/main');
-                const data = await response.json();
-
-                document.getElementById('stat-fps').textContent = data.fps || 0;
-                document.getElementById('stat-people').textContent = data.person_count || 0;
-                document.getElementById('stat-vehicles').textContent = data.vehicle_count || 0;
-
-                const statusEl = document.getElementById('stat-status');
-                const dotEl = document.getElementById('status-dot');
-
-                if (data.is_anomaly) {
-                    statusEl.textContent = 'ALERTA';
-                    statusEl.style.color = 'var(--danger)';
-                    dotEl.className = 'status-dot alert';
-                    showAlert(data.anomaly_types);
-                } else {
-                    statusEl.textContent = 'OK';
-                    statusEl.style.color = 'var(--success)';
-                    dotEl.className = 'status-dot live';
-                }
-            } catch (e) { }
-        }
-
-        function showAlert(types) {
-            const toast = document.getElementById('toast-alert');
-            document.getElementById('alert-detail').textContent = types.join(', ');
-            toast.classList.add('show');
-
-            setTimeout(() => {
-                toast.classList.remove('show');
-            }, 5000);
-        }
-
-        function dismissAlert() {
-            document.getElementById('toast-alert').classList.remove('show');
-        }
-    </script>
+    <script src="/static/js/live.js"></script>
 </body>
-
 </html>

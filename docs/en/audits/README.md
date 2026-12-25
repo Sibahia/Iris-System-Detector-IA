@@ -7,8 +7,13 @@ Section dedicated to technical audits of the project (security, correctness, per
 | ID | Date | Document | Audited commit | Critical | High | Medium | Low | Status |
 |----|------|----------|----------------|----------|------|--------|-----|--------|
 | AUD-2026-12-24-01 | 2026-12-24 | [General audit](2026-12-24-general-audit.md) | `f317fee` (`feature/alejandro`) | 2 | 12 | 17 | 5 | Remediation in progress - 8 resolved, 13 in progress, 15 open |
+| AUD-2026-12-25-01 | 2026-12-25 | [Production bugs: live/camera, mobile responsive and image analysis](2026-12-25-production-bugs-live-mobile-image.md) | `8781651` (`feature/alejandro`) | 0 | 3 | 1 | 0 | Open - 4 findings, tasks `TASK-032` to `TASK-035` |
 
-> Overall status (2026-12-25): **36 findings** (2 critical, 12 high, 17 medium, 5 low) — 8 resolved, 13 in progress and 15 open. The original audit was read-only; status updates and tracking are in the document.
+> Overall status (2026-12-25): **40 findings** (2 critical, 15 high, 18 medium, 5 low) - 8 resolved, 13 in progress and 19 open. The original audit was read-only; status updates and tracking are in each document.
+
+### User final acceptance criteria
+
+Findings `BUG-13`, `BUG-14`, `BUG-15` and `CI-04` from the 2026-12-25 audit require, in addition to the agent's automated verification (tests, build, Playwright/screenshots), the **explicit approval of the user as last evaluator**. The checklist and approval record are in [annex A of that audit](2026-12-25-production-bugs-live-mobile-image.md#annex-a--user-final-acceptance-criteria-last-evaluator). No UI/live/image task moves to `Resolved`/`Done` without that recorded sign-off.
 
 ## How to read an audit
 
