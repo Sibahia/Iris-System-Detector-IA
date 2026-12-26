@@ -127,10 +127,18 @@ test.describe('Accesibilidad básica', () => {
         });
 
         const iconsMissingAriaHidden = Array.from(
-          document.querySelectorAll('.material-symbols-outlined')
+          document.querySelectorAll('.material-symbols-outlined, svg.icon')
         )
           .filter((icon) => icon.getAttribute('aria-hidden') !== 'true')
-          .map((icon) => (icon.textContent || '').trim());
+          .map((icon) => {
+            if (icon.tagName.toLowerCase() === 'svg') {
+              const use = icon.querySelector('use');
+              return use
+                ? use.getAttribute('href') || use.getAttribute('xlink:href') || 'svg.icon'
+                : 'svg.icon';
+            }
+            return (icon.textContent || '').trim();
+          });
 
         const legacyDialogs = Array.from(
           document.querySelectorAll('[role="dialog"]:not(dialog)')

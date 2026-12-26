@@ -351,10 +351,10 @@
     if (!btn) return;
     if (active) {
       btn.disabled = true;
-      btn.innerHTML = '<span class="material-symbols-outlined animate-spin" aria-hidden="true">progress_activity</span> Procesando…';
+      btn.innerHTML = '<span class="spinner" aria-hidden="true"></span> Procesando…';
     } else {
       btn.disabled = false;
-      btn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">play_arrow</span> Iniciar análisis';
+      btn.innerHTML = window.IrisIcons.html('play-bold') + ' Iniciar análisis';
     }
   }
 

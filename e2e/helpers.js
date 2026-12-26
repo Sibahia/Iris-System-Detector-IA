@@ -266,9 +266,17 @@ async function expectNoHorizontalOverflow(page, label) {
 
 async function expectDecorativeIconsHidden(page, label) {
   const visibleUnhidden = await page.evaluate(() => {
-    return Array.from(document.querySelectorAll('.material-symbols-outlined'))
+    return Array.from(document.querySelectorAll('.material-symbols-outlined, svg.icon'))
       .filter((icon) => icon.getAttribute('aria-hidden') !== 'true')
-      .map((icon) => (icon.textContent || '').trim());
+      .map((icon) => {
+        if (icon.tagName.toLowerCase() === 'svg') {
+          const use = icon.querySelector('use');
+          return use
+            ? use.getAttribute('href') || use.getAttribute('xlink:href') || 'svg.icon'
+            : 'svg.icon';
+        }
+        return (icon.textContent || '').trim();
+      });
   });
   expect(
     visibleUnhidden,

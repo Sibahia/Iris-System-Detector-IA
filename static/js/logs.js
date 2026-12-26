@@ -120,7 +120,7 @@
         let actionHtml = '';
         if (type === 'video') {
           actionHtml += '<button type="button" data-action="view" data-id="' + escapeHtml(item.id) + '" data-type="video" class="btn-primary btn-sm" aria-label="Reproducir ' + safeFilename + '">' +
-            '<span class="material-symbols-outlined text-sm" aria-hidden="true">play_arrow</span> Reproducir</button>';
+            window.IrisIcons.html('play-bold', 16) + ' Reproducir</button>';
         } else if (type === 'image') {
           actionHtml += '<button type="button" data-action="view" data-id="' + escapeHtml(item.id) + '" data-type="image" class="btn-primary btn-sm" aria-label="Ver ' + safeFilename + '">' +
             '<span class="material-symbols-outlined text-sm" aria-hidden="true">visibility</span> Ver</button>';

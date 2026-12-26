@@ -138,8 +138,8 @@
     if (!btn) return;
     btn.disabled = busy;
     btn.innerHTML = busy
-      ? '<span class="material-symbols-outlined animate-spin" aria-hidden="true">progress_activity</span> Procesando…'
-      : '<span class="material-symbols-outlined" aria-hidden="true">play_arrow</span> Iniciar análisis';
+      ? '<span class="spinner" aria-hidden="true"></span> Procesando…'
+      : window.IrisIcons.html('play-bold') + ' Iniciar análisis';
   }
 
   function setProgress(progress) {

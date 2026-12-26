@@ -73,8 +73,8 @@
     if (!startBtn) return;
     startBtn.disabled = false;
     startBtn.innerHTML = streaming
-      ? '<span class="material-symbols-outlined" aria-hidden="true">stop</span> Detener monitoreo'
-      : '<span class="material-symbols-outlined" aria-hidden="true">play_arrow</span> Iniciar monitoreo';
+      ? window.IrisIcons.html('stop-bold') + ' Detener monitoreo'
+      : window.IrisIcons.html('play-bold') + ' Iniciar monitoreo';
     startBtn.classList.toggle('btn-primary', !streaming);
     startBtn.classList.toggle('btn-danger', streaming);
   }

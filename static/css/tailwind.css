@@ -65,7 +65,6 @@
     --radius-xl: 0.75rem;
     --radius-2xl: 1rem;
     --ease-out: cubic-bezier(0, 0, 0.2, 1);
-    --animate-spin: spin 1s linear infinite;
     --animate-ping: ping 1s cubic-bezier(0, 0, 0.2, 1) infinite;
     --blur-md: 12px;
     --blur-xl: 24px;
@@ -646,9 +645,6 @@
   }
   .animate-ping {
     animation: var(--animate-ping);
-  }
-  .animate-spin {
-    animation: var(--animate-spin);
   }
   .cursor-not-allowed {
     cursor: not-allowed;
@@ -1938,6 +1934,36 @@
       opacity: 30%;
     }
   }
+  .sm\:col-span-2 {
+    @media (width >= 40rem) {
+      grid-column: span 2 / span 2;
+    }
+  }
+  .sm\:col-start-1 {
+    @media (width >= 40rem) {
+      grid-column-start: 1;
+    }
+  }
+  .sm\:col-start-2 {
+    @media (width >= 40rem) {
+      grid-column-start: 2;
+    }
+  }
+  .sm\:row-start-1 {
+    @media (width >= 40rem) {
+      grid-row-start: 1;
+    }
+  }
+  .sm\:row-start-2 {
+    @media (width >= 40rem) {
+      grid-row-start: 2;
+    }
+  }
+  .sm\:row-start-3 {
+    @media (width >= 40rem) {
+      grid-row-start: 3;
+    }
+  }
   .sm\:w-auto {
     @media (width >= 40rem) {
       width: auto;
@@ -2283,6 +2309,31 @@
       grid-column: span 8 / span 8;
     }
   }
+  .lg\:col-start-1 {
+    @media (width >= 64rem) {
+      grid-column-start: 1;
+    }
+  }
+  .lg\:col-start-3 {
+    @media (width >= 64rem) {
+      grid-column-start: 3;
+    }
+  }
+  .lg\:col-start-4 {
+    @media (width >= 64rem) {
+      grid-column-start: 4;
+    }
+  }
+  .lg\:row-start-1 {
+    @media (width >= 64rem) {
+      grid-row-start: 1;
+    }
+  }
+  .lg\:row-start-2 {
+    @media (width >= 64rem) {
+      grid-row-start: 2;
+    }
+  }
   .lg\:grid-cols-3 {
     @media (width >= 64rem) {
       grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2429,6 +2480,71 @@
     --iris-focus: 0 0 0 3px rgba(255, 140, 0, 0.28);
     --iris-border: rgba(255, 255, 255, 0.1);
     --iris-surface-raised: rgba(31, 34, 35, 0.96);
+  }
+  .icon-sprite {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+  }
+  .icon {
+    display: inline-block;
+    flex-shrink: 0;
+    width: 1.125rem;
+    height: 1.125rem;
+    color: inherit;
+    vertical-align: middle;
+    fill: currentColor;
+  }
+  .app-header-action .icon {
+    width: 1rem;
+    height: 1rem;
+  }
+  .btn-primary .icon, .btn-danger .icon {
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+  .btn-sm .icon {
+    width: 1rem;
+    height: 1rem;
+  }
+  .dropzone-upload-icon {
+    width: 2rem;
+    height: 2rem;
+  }
+  .spinner {
+    display: inline-block;
+    flex-shrink: 0;
+    width: 1.125rem;
+    height: 1.125rem;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: iris-spin 0.75s linear infinite;
+  }
+  .btn-sm .spinner {
+    width: 1rem;
+    height: 1rem;
+  }
+  @keyframes iris-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .spinner {
+      animation: none;
+    }
+  }
+  @media (min-width: 768px) {
+    .app-header-action .icon {
+      width: 1.125rem;
+      height: 1.125rem;
+    }
+    .dropzone-upload-icon--lg {
+      width: 2.25rem;
+      height: 2.25rem;
+    }
   }
   html {
     scroll-behavior: smooth;
@@ -2940,9 +3056,32 @@
   }
   .model-field__meta {
     display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.375rem;
+    min-width: 0;
+  }
+  .model-field__meta .field-hint {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  .model-field__meta--wide {
+    flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.25rem 0.75rem;
+  }
+  .model-field__meta--wide .field-hint {
+    display: block;
+    flex: 1 1 24rem;
+    min-width: 0;
+    overflow: visible;
+    -webkit-line-clamp: unset;
+    line-clamp: unset;
   }
   .model-info-trigger {
     display: inline-flex;
@@ -3680,11 +3819,6 @@
   syntax: "*";
   inherits: false;
   initial-value: 1;
-}
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 @keyframes ping {
   75%, 100% {

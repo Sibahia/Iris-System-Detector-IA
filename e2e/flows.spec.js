@@ -199,6 +199,9 @@ test('flujo historial: tabla, modal de cards y modal JSON en móvil', async ({
 
   await expect(page.locator('#history-body')).toContainText('video_prueba.mp4');
   await expect(page.locator('#history-body')).toContainText('imagen_prueba.png');
+  await expect(
+    page.locator('#history-body [aria-label^="Reproducir"] svg.icon use')
+  ).toHaveAttribute('href', '#icon-play-bold');
   await expectNoHorizontalOverflow(page, 'historial móvil');
 
   await page.locator('#history-body [title="Ver Cards"]').first().click();
@@ -270,6 +273,10 @@ test('flujo live: iniciar, ver estado y detener sin cámara física', async ({
 
   await page.locator('#startMonitoring').click();
   await expect(page.locator('#startMonitoring')).toContainText(/Detener monitoreo/i);
+  await expect(page.locator('#startMonitoring svg.icon use')).toHaveAttribute(
+    'href',
+    '#icon-stop-bold'
+  );
   await expect(page.locator('#streamCanvas img')).toBeVisible();
   await expect(page.locator('#metric-people')).toHaveText('3', { timeout: 10_000 });
   await expect(page.locator('#class-metrics')).toContainText('person');
@@ -283,6 +290,10 @@ test('flujo live: iniciar, ver estado y detener sin cámara física', async ({
 
   await page.locator('#startMonitoring').click();
   await expect(page.locator('#startMonitoring')).toContainText(/Iniciar monitoreo/i);
+  await expect(page.locator('#startMonitoring svg.icon use')).toHaveAttribute(
+    'href',
+    '#icon-play-bold'
+  );
 
   expectNoErrors(errors, 'flujo live');
 });
@@ -331,6 +342,10 @@ test('flujo live legado (/live): iniciar, ver señal y detener', async ({
 
   await page.locator('#startBtn').click();
   await expect(page.locator('#stopBtn')).toBeVisible();
+  await expect(page.locator('#stopBtn svg.icon use')).toHaveAttribute(
+    'href',
+    '#icon-stop-bold'
+  );
   await expect(page.locator('#stream-img')).toBeVisible();
   await expect(page.locator('#status-text')).toHaveText('EN VIVO');
   await expect(page.locator('#stat-fps')).toHaveText('12');

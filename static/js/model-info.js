@@ -197,10 +197,12 @@
     const modelName = select.value;
     if (!modelName) {
       summaryEl.textContent = 'No hay modelos disponibles.';
+      summaryEl.title = summaryEl.textContent;
       return;
     }
     const info = infoFor(modelName);
     summaryEl.textContent = info.summary || info.display_name || '';
+    summaryEl.title = summaryEl.textContent;
   }
 
   function populateSelect(select, data) {
@@ -255,6 +257,7 @@
         if (summaryEl) {
           summaryEl.textContent =
             'No se pudo consultar la lista de modelos. Revisa la conexión con el servidor.';
+          summaryEl.title = summaryEl.textContent;
         }
         triggers.forEach(function (trigger) {
           trigger.disabled = true;
