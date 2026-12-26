@@ -15,47 +15,49 @@ Pagina principal con acceso rapido a todas las funcionalidades.
 
 ### Analisis de Video (`/video-analysis`)
 
-1. Arrastrar o seleccionar un video (.mp4, .avi, .mov, .mkv)
-2. Seleccionar modelo (opcional)
-3. Ajustar umbral de confianza (opcional)
-4. Hacer clic en **Analizar**
+1. Arrastrar o seleccionar un video (.mp4, .avi, .mov, .mkv, .webm)
+2. Seleccionar modelo (opcional); **Ver detalles del modelo** muestra para qué sirve, qué detecta, alertas y recomendación
+3. Ajustar umbral de confianza y de multitud (opcional)
+4. Hacer clic en **Iniciar análisis**
 5. Esperar progreso (barra de progreso)
 6. Ver resultados: nivel de riesgo, clases detectadas, anomalias
 
 ### Analisis de Imagen (`/image-analysis`)
 
 1. Arrastrar o seleccionar una imagen (.jpg, .png, .gif, .bmp, .webp)
-2. Seleccionar modelo (opcional)
+2. Seleccionar modelo (opcional); **Ver detalles del modelo** abre su ficha
 3. Ajustar umbral de confianza (opcional)
-4. Hacer clic en **Analizar**
+4. Hacer clic en **Iniciar análisis**
 5. Ver resultados inmediatos: personas, armas, objetos, nivel de riesgo
 
-### Monitoreo en Vivo (`/stream-analysis`)
+### Monitoreo en Tiempo Real (`/stream-analysis`) y vista clasica (`/live`)
 
-1. Seleccionar fuente (webcam o URL RTSP)
-2. Seleccionar modelo
-3. Ajustar confianza
-4. Hacer clic en **Iniciar**
-5. Ver feed en vivo con detecciones superpuestas
-6. Hacer clic en **Detener** para guardar resumen
+1. Seleccionar fuente (webcam o URL RTSP/HTTP)
+2. Seleccionar modelo y revisar su ficha con **Ver detalles del modelo**
+3. Ajustar confianza y umbral de multitud
+4. Hacer clic en **Iniciar monitoreo**
+5. Ver la señal con las detecciones y metricas en directo
+6. Hacer clic en **Detener monitoreo** para guardar el resumen
+
+`/stream-analysis` es la vista actual de monitoreo en tiempo real; `/live` se mantiene como vista clasica equivalente.
 
 ### Historial (`/logs`)
 
 - Ver todos los registros (video, imagen, stream)
 - Filtrar por nombre, tipo de registro, o nivel de riesgo
 - Buscar por texto
-- Ver detalle de cada registro (modal)
+- Ver detalle de cada registro en un dialogo nativo (JSON o lista de clases)
 - Eliminar registros
 
 ### Logs del Sistema (`/terminal-logs`)
 
-- Visor estilo terminal con auto-refresh
+- Visor estilo terminal con actualizacion automatica
 - Filtrar por nivel (DEBUG, INFO, WARNING, ERROR)
 - Paginacion (50 por pagina)
 
 ### Contribuidores (`/contributors`)
 
-- Lista de contribuidores del proyecto
+- Origen del fork, repositorios original y actual, y licencia Apache 2.0
 
 ---
 
@@ -75,9 +77,11 @@ Pagina principal con acceso rapido a todas las funcionalidades.
 | Modelo | Uso ideal |
 |--------|-----------|
 | `best.pt` | General (armas + personas) |
-| `gun_detector.pt` | Solo armas de fuego |
-| `gun.pt` | Armas con contexto de persona |
+| `gun_detector.pt` | Solo armas (fuego y blancas), sin identificar personas |
+| `gun.pt` | Armas de fuego con contexto de persona |
 | `suspicious.pt` | Comportamientos sospechosos (asalto, pelea, secuestro, terrorismo, robo) |
+
+La ficha de cada modelo (boton **Ver detalles del modelo** en Imagen, Video y Stream) muestra el resumen, las clases que detecta, las alertas con su nivel de riesgo y una recomendacion de uso. Los modelos nuevos descubiertos en caliente generan su ficha automaticamente.
 
 ---
 

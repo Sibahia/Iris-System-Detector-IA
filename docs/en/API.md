@@ -204,10 +204,32 @@ GET /models
 **Response 200:**
 ```json
 {
-  "models": ["best.pt", "gun_detector.pt", "gun.pt", "suspicious.pt"],
-  "default": "best.pt"
+  "models": ["best.pt", "gun.pt", "gun_detector.pt", "suspicious.pt"],
+  "default": "best.pt",
+  "details": {
+    "best.pt": {
+      "state": "ready",
+      "classes": ["weapon", "person", "rifle", "pistol", "gun", "knife", "guns", "Knife"],
+      "error": null,
+      "info": {
+        "model": "best.pt",
+        "display_name": "Detección general",
+        "summary": "Detecta personas y distintos tipos de armas en imágenes y video…",
+        "recommended_for": "Supervisión general de imágenes, video y transmisiones…",
+        "groups": [{ "id": "person", "label": "Personas", "classes": ["Persona"], "native_classes": ["person"] }],
+        "anomalies": [{ "type": "ARMA_DETECTADA", "label": "Arma detectada", "risk": "alto" }],
+        "native_classes": ["weapon", "person"],
+        "state": "ready"
+      }
+    }
+  },
+  "pending": [],
+  "stale": [],
+  "invalid": []
 }
 ```
+
+`details[name].info` is additive and computed per request: bundled models use curated Spanish cards and hot-discovered models get a generated card from their classes and `resolve_model_config()`. It exposes no internal paths or dataset descriptions.
 
 ---
 

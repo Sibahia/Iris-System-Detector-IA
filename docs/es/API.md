@@ -219,10 +219,32 @@ GET /models
 **Response 200:**
 ```json
 {
-  "models": ["best.pt", "gun_detector.pt", "gun.pt", "suspicious.pt"],
-  "default": "best.pt"
+  "models": ["best.pt", "gun.pt", "gun_detector.pt", "suspicious.pt"],
+  "default": "best.pt",
+  "details": {
+    "best.pt": {
+      "state": "ready",
+      "classes": ["weapon", "person", "rifle", "pistol", "gun", "knife", "guns", "Knife"],
+      "error": null,
+      "info": {
+        "model": "best.pt",
+        "display_name": "Detección general",
+        "summary": "Detecta personas y distintos tipos de armas en imágenes y video…",
+        "recommended_for": "Supervisión general de imágenes, video y transmisiones…",
+        "groups": [{ "id": "person", "label": "Personas", "classes": ["Persona"], "native_classes": ["person"] }],
+        "anomalies": [{ "type": "ARMA_DETECTADA", "label": "Arma detectada", "risk": "alto" }],
+        "native_classes": ["weapon", "person"],
+        "state": "ready"
+      }
+    }
+  },
+  "pending": [],
+  "stale": [],
+  "invalid": []
 }
 ```
+
+`details[nombre].info` es aditivo y se calcula en cada petición: los modelos incluidos tienen ficha curada y los modelos nuevos descubiertos en caliente reciben una ficha generada desde sus clases y `resolve_model_config()`. No expone rutas internas ni descripciones de datasets.
 
 ---
 

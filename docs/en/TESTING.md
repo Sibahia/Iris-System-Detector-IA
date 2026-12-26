@@ -156,9 +156,10 @@ Recorded as finding `CI-04` and task `TASK-035` in [audit AUD-2026-12-25-01](aud
 | `playwright-cli` skill + `playwright-cli` binary v0.1.24 | Available in the environment | Exploratory inspection: open the app, navigate, snapshot, console, network and manual screenshots |
 | `@playwright/test` 1.66.1 (devDependency) + Chromium 1260 | Installed in the repo | Reproducible E2E suite in `e2e/` (navigation, responsive, flows, accessibility) |
 | `impeccable` skill | Available as an agent skill | UI review: hierarchy, responsive behavior, visual anti-patterns and accessibility; complements Playwright screenshots |
+| `frontend-design` and `frontend-design-deslop` skills | Installed and loaded with the `skill` tool | Visual direction, typography, states and anti-slop audit criteria during interface polish |
 | Browser MCP | Not configured in this environment | Future alternative; if added, it must cover the same checks as the E2E suite |
 
-**Choice:** `@playwright/test` is the source of truth for mandatory automated verification; `playwright-cli` is used for assisted exploratory debugging and the `impeccable` skill for visual/UX review when a change touches design or responsive behavior.
+**Choice:** `@playwright/test` is the source of truth for mandatory automated verification; `playwright-cli` is used for assisted exploratory debugging and the design skills (`impeccable`, `frontend-design`, `frontend-design-deslop`) for visual/UX review when a change touches design or responsive behavior.
 
 ### Included E2E suite
 
@@ -169,9 +170,10 @@ Files:
 - `e2e/helpers.js`: routes, viewports, console/request error collectors, valid dark PNG fixture (no white blocks in screenshots), horizontal overflow detection and evidence screenshots.
 - `e2e/navigation.spec.js`: all 8 views load with HTTP 200, expected text and no errors.
 - `e2e/consistency.spec.js`: checks on desktop and mobile that every view shares background, header/footer, heading typography, layout padding and `.surface-card` styling (single palette and no legacy `style.css`).
-- `e2e/responsive.spec.js`: desktop and mobile `375x812`, `390x844`, `360x800`; `scrollWidth <= innerWidth`, controls outside the viewport and grid columns.
-- `e2e/flows.spec.js`: critical flows with mocked APIs (no webcam, models or VPS required): image result, video task polling, history JSON/cards modals, live start/status/stop, legacy live (`/live`) and camera-open error.
-- `e2e/accessibility.spec.js`: controls with accessible names, keyboard focus and touch targets ≥ 24 px on mobile viewport.
+- `e2e/responsive.spec.js`: desktop and mobile `375x812`, `390x844`, `360x800`; `scrollWidth <= innerWidth`, controls outside the viewport, grid columns and home page bento grid geometry (3 + 2 on desktop, single column on mobile), centered hero, icon/title sizes and icon scale on hover.
+- `e2e/flows.spec.js`: critical flows with mocked APIs (no webcam, models or VPS required): image result, video task polling, history JSON/cards modals, live start/status/stop, legacy live (`/live`), camera-open error and `aria-hidden` check for dynamic icons.
+- `e2e/model-info.spec.js`: open/close the model modal in Image, Video and Stream (desktop and mobile), model switching, close via button/Escape/overlay, focus return, a hot-mocked new model and degraded state when `/models` fails.
+- `e2e/accessibility.spec.js`: controls with accessible names, keyboard focus, touch targets ≥ 24 px, single `h1`, heading hierarchy without skips, decorative icons with `aria-hidden`, native `<dialog>` modals, focusable dropzones and tables with `caption`/`scope`.
 
 ### Commands
 
@@ -208,7 +210,7 @@ Useful environment variables: `PW_HEADLESS=1`, `PW_SLOWMO`, `PW_TEST_TIMEOUT`, `
 | Evidence | Location / check |
 |---|---|
 | Desktop and mobile screenshots | `test-results/evidence/desktop-<view>.png` and `mobile-390x844-<view>.png` |
-| Flow screenshots | `test-results/evidence/flow-image-desktop.png`, `flow-image-mobile.png`, `flow-video-mobile.png`, `flow-live-mobile.png`, `flow-live-legacy-mobile.png`, `flow-history-cards-modal-mobile.png`, `flow-history-json-modal-mobile.png` |
+| Flow screenshots | `test-results/evidence/flow-image-desktop.png`, `flow-image-mobile.png`, `flow-video-mobile.png`, `flow-live-mobile.png`, `flow-live-legacy-mobile.png`, `flow-history-cards-modal-mobile.png`, `flow-history-json-modal-mobile.png`, `flow-model-info-desktop.png`, `flow-model-info-mobile.png` |
 | Check results | Green `npm run test:e2e` output (navigation, visual consistency, responsive, flows and accessibility) |
 | Console/network without errors | `attachErrorCollectors`/`expectNoErrors` assertions in every test |
 | Failures (debugging) | `test-results/artifacts/...` with screenshot, video and `trace.zip`; open with `npx playwright show-trace <path>` |
@@ -240,7 +242,7 @@ Use the `impeccable` skill to review screenshots and the live UI (hierarchy, res
 2. Run `node scripts/run_e2e.mjs` with a visible window (or the relevant spec) and watch it progress; if it hangs, check the log/timeout/watchdog.
 3. Review the screenshots in `test-results/evidence/` on desktop and mobile (`375x812`, `390x844`, `360x800`) and fix overlaps, clipping or hard-to-use controls.
 4. Complete the critical functional flow (image, video, history, live) with mocks or the real app as available; record evidence.
-5. Check basic accessibility (labels, keyboard focus, touch targets ≥ 24 px) and document the manual contrast/readability review.
+5. Check accessibility and semantics (labels, keyboard focus, touch targets ≥ 24 px, heading hierarchy without skips, decorative icons with `aria-hidden`, `<dialog>` modals, tables with `caption`/`scope`) and document the manual contrast/readability review.
 6. Record known limitations (e.g. no real VPS/mobile or no physical webcam) and request user approval.
 
 ### User final acceptance criteria (last evaluator)

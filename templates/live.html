@@ -1,99 +1,100 @@
 <!-- @include partials/head.html -->
 <!-- @include partials/header.html -->
 
-    <main class="app-main">
-        <div class="w-full max-w-4xl mx-auto flex flex-col gap-6 md:gap-stack-xl">
+    <main class="app-main" id="contenido">
+        <div class="mx-auto flex w-full max-w-4xl flex-col gap-6 md:gap-stack-xl">
             <header class="app-page-header">
-                <h1 class="page-title">Monitoreo en Vivo</h1>
+                <div class="flex flex-wrap items-center gap-3">
+                    <h1 class="page-title">Monitoreo en vivo</h1>
+                    <span class="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-medium text-on-surface-variant">Vista clásica</span>
+                </div>
                 <p class="page-subtitle">
-                    Configura la fuente de video y supervisa las detecciones en tiempo real.
+                    Configura una cámara local o una fuente RTSP/HTTP y supervisa las detecciones en directo. Para el flujo actual, usa <a class="text-primary underline underline-offset-2 hover:text-[#ffb15c]" href="/stream-analysis">Monitoreo en tiempo real</a>.
                 </p>
             </header>
 
-            <section class="surface-card p-4 md:p-card-padding flex flex-col gap-4 md:gap-6">
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <section class="surface-card flex flex-col gap-4 p-4 md:gap-6 md:p-card-padding" aria-labelledby="live-config-title">
+                <h2 class="sr-only" id="live-config-title">Configuración del monitoreo clásico</h2>
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     <div class="flex flex-col gap-2">
-                        <label for="sourceType" class="field-label">Fuente de Video</label>
-                        <div class="relative">
-                            <select id="sourceType" onchange="updateSourceInput()" class="input-field pr-10 cursor-pointer">
-                                <option value="webcam">Webcam Local</option>
-                                <option value="rtsp">Cámara RTSP / IP</option>
-                                <option value="http">Stream HTTP</option>
-                            </select>
-                            <span class="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-on-surface-variant text-sm" aria-hidden="true">expand_more</span>
-                        </div>
+                        <label for="sourceType" class="field-label">Fuente de video</label>
+                        <select id="sourceType" class="input-field select-field">
+                            <option value="webcam">Webcam local</option>
+                            <option value="rtsp">Cámara RTSP / IP</option>
+                            <option value="http">Stream HTTP</option>
+                        </select>
                     </div>
 
                     <div class="flex flex-col gap-2" id="webcamSelect">
-                        <label for="cameraIndex" class="field-label">Seleccionar Cámara</label>
-                        <div class="relative">
-                            <select id="cameraIndex" class="input-field pr-10 cursor-pointer">
-                                <option value="0">Cámara 0 (Predeterminada)</option>
-                                <option value="1">Cámara 1 (Externa)</option>
-                            </select>
-                            <span class="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-on-surface-variant text-sm" aria-hidden="true">expand_more</span>
-                        </div>
+                        <label for="cameraIndex" class="field-label">Cámara</label>
+                        <select id="cameraIndex" class="input-field select-field">
+                            <option value="0">Cámara 0 (predeterminada)</option>
+                            <option value="1">Cámara 1 (externa)</option>
+                        </select>
                     </div>
 
                     <div class="hidden flex-col gap-2" id="urlInput">
-                        <label for="streamUrl" class="field-label">URL del Stream</label>
+                        <label for="streamUrl" class="field-label">URL del stream</label>
                         <input type="text" id="streamUrl" placeholder="rtsp://usuario:pass@ip:554/stream" class="input-field">
                     </div>
 
                     <div class="flex flex-col gap-2">
                         <label for="threshold" class="field-label">Sensibilidad</label>
-                        <div class="relative">
-                            <select id="threshold" class="input-field pr-10 cursor-pointer">
-                                <option value="2">Alta (2+ Personas)</option>
-                                <option value="3" selected>Media (3+ Personas)</option>
-                                <option value="5">Baja (5+ Personas)</option>
-                            </select>
-                            <span class="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-on-surface-variant text-sm" aria-hidden="true">expand_more</span>
-                        </div>
+                        <select id="threshold" class="input-field select-field">
+                            <option value="2">Alta (2 o más personas)</option>
+                            <option value="3" selected>Media (3 o más personas)</option>
+                            <option value="5">Baja (5 o más personas)</option>
+                        </select>
                     </div>
                 </div>
 
-                <div id="live-error-message" class="alert-error hidden"></div>
+                <div id="live-error-message" class="alert-error hidden" role="alert"></div>
 
                 <div class="flex flex-wrap justify-center gap-4">
-                    <button id="startBtn" class="btn-primary w-full sm:w-auto" onclick="startStream()">Iniciar Monitoreo ▶</button>
-                    <button id="stopBtn" class="btn-danger w-full sm:w-auto hidden" onclick="stopStream()">Detener Stream ⏹</button>
+                    <button id="startBtn" type="button" class="btn-primary w-full sm:w-auto">
+                        <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>
+                        Iniciar monitoreo
+                    </button>
+                    <button id="stopBtn" type="button" class="btn-danger hidden w-full sm:w-auto">
+                        <span class="material-symbols-outlined" aria-hidden="true">stop</span>
+                        Detener transmisión
+                    </button>
                 </div>
             </section>
 
-            <section class="surface-card overflow-hidden">
-                <div class="flex items-center justify-between gap-3 px-4 md:px-6 py-3 md:py-4 border-b border-white/10">
+            <section class="surface-card overflow-hidden" aria-label="Vista previa y métricas del monitoreo">
+                <div class="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3 md:px-6 md:py-4">
                     <div class="flex items-center gap-2">
-                        <span id="status-dot" class="w-2 h-2 rounded-full bg-white/30"></span>
-                        <span id="status-text" class="font-label-sm text-label-sm font-semibold uppercase text-on-surface-variant">Desconectado</span>
+                        <span id="status-dot" class="h-2 w-2 rounded-full bg-white/30" aria-hidden="true"></span>
+                        <span id="status-text" class="font-label-sm font-semibold text-on-surface-variant" role="status" aria-live="polite">Desconectado</span>
                     </div>
-                    <span class="px-2.5 py-1 rounded-md text-[11px] font-semibold uppercase tracking-wider bg-amber-500/10 text-amber-300 border border-amber-500/20">CAM-01</span>
+                    <span class="rounded-md border border-amber-500/20 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-300">Cámara 01</span>
                 </div>
 
                 <div class="live-video-frame">
-                    <img id="stream-img" class="hidden w-full h-full object-contain" alt="Señal de video en vivo">
-                    <div id="placeholder" class="absolute inset-0 flex flex-col items-center justify-center gap-4 text-center text-on-surface-variant/70">
-                        <span class="material-symbols-outlined text-5xl opacity-30" aria-hidden="true">videocam_off</span>
-                        <p>Esperando señal de video...</p>
+                    <img id="stream-img" class="hidden h-full w-full object-contain" src="/static/img/iris-mark.svg" alt="Señal de video en vivo">
+                    <div id="placeholder" class="absolute inset-0 flex flex-col items-center justify-center gap-4 text-center text-on-surface-variant">
+                        <span class="material-symbols-outlined text-5xl text-on-surface/25" aria-hidden="true">videocam_off</span>
+                        <p>Esperando señal de video…</p>
                     </div>
                 </div>
 
-                <div class="grid grid-cols-2 md:grid-cols-4 border-t border-white/10">
-                    <div class="p-4 text-center border-r border-b md:border-b-0 border-white/10">
-                        <div class="font-label-sm text-label-sm uppercase text-on-surface-variant/70">FPS</div>
-                        <div id="stat-fps" class="font-headline-md text-xl md:text-headline-md font-bold text-on-surface">0</div>
+                <div class="grid grid-cols-2 border-t border-white/10 md:grid-cols-4">
+                    <div class="border-b border-r border-white/10 p-4 text-center md:border-b-0">
+                        <div class="font-label-sm text-on-surface-variant">FPS</div>
+                        <div id="stat-fps" class="font-headline-md text-xl font-bold text-on-surface md:text-headline-md">0</div>
                     </div>
-                    <div class="p-4 text-center md:border-r border-b md:border-b-0 border-white/10">
-                        <div class="font-label-sm text-label-sm uppercase text-on-surface-variant/70">Personas</div>
-                        <div id="stat-people" class="font-headline-md text-xl md:text-headline-md font-bold text-primary">0</div>
+                    <div class="border-b border-white/10 p-4 text-center md:border-b-0 md:border-r">
+                        <div class="font-label-sm text-on-surface-variant">Personas</div>
+                        <div id="stat-people" class="font-headline-md text-xl font-bold text-primary md:text-headline-md">0</div>
                     </div>
-                    <div class="p-4 text-center border-r border-white/10">
-                        <div class="font-label-sm text-label-sm uppercase text-on-surface-variant/70">Vehículos</div>
-                        <div id="stat-vehicles" class="font-headline-md text-xl md:text-headline-md font-bold text-on-surface">0</div>
+                    <div class="border-r border-white/10 p-4 text-center">
+                        <div class="font-label-sm text-on-surface-variant">Vehículos</div>
+                        <div id="stat-vehicles" class="font-headline-md text-xl font-bold text-on-surface md:text-headline-md">0</div>
                     </div>
                     <div class="p-4 text-center">
-                        <div class="font-label-sm text-label-sm uppercase text-on-surface-variant/70">Estado</div>
-                        <div id="stat-status" class="font-headline-md text-xl md:text-headline-md font-bold text-green-400">OK</div>
+                        <div class="font-label-sm text-on-surface-variant">Estado</div>
+                        <div id="stat-status" class="font-headline-md text-xl font-bold text-green-400 md:text-headline-md">OK</div>
                     </div>
                 </div>
             </section>
@@ -101,12 +102,12 @@
     </main>
 
     <div id="toast-alert" class="live-toast" role="alert">
-        <span class="material-symbols-outlined text-red-400 text-2xl" aria-hidden="true">warning</span>
+        <span class="material-symbols-outlined text-2xl text-red-400" aria-hidden="true">warning</span>
         <div>
-            <div class="font-bold text-red-400">ANOMALÍA DETECTADA</div>
-            <div id="alert-detail" class="text-sm text-on-surface-variant">Incidente de Tráfico</div>
+            <div class="font-bold text-red-400">Anomalía detectada</div>
+            <div id="alert-detail" class="text-sm text-on-surface-variant">Incidente de tráfico</div>
         </div>
-        <button class="btn-secondary btn-sm ml-3" onclick="dismissAlert()">Descartar</button>
+        <button id="dismiss-alert-btn" type="button" class="btn-secondary btn-sm ml-3">Descartar</button>
     </div>
 
 <!-- @include partials/footer.html -->

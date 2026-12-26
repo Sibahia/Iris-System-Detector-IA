@@ -156,9 +156,10 @@ Registrado como hallazgo `CI-04` y tarea `TASK-035` en la [auditoría AUD-2026-1
 | Skill `playwright-cli` + binario `playwright-cli` v0.1.24 | Disponible en el entorno | Inspección exploratoria: abrir la app, navegar, snapshot, consola, red y capturas manuales |
 | `@playwright/test` 1.66.1 (devDependency) + Chromium 1260 | Instalado en el repo | Suite E2E reproducible en `e2e/` (navegación, responsive, flujos, accesibilidad) |
 | Skill `impeccable` | Disponible como skill del agente | Revisión de UI: jerarquía, responsive, anti-patrones visuales y accesibilidad; complementa las capturas de Playwright |
+| Skills `frontend-design` y `frontend-design-deslop` | Instaladas y cargadas con la herramienta `skill` | Criterio de dirección visual, tipografía, estados y auditoría anti-slop durante el pulido de la interfaz |
 | MCP de navegador | No configurado en este entorno | Alternativa futura; si se añade, debe cubrir las mismas comprobaciones que la suite E2E |
 
-**Elección:** `@playwright/test` es la fuente de verdad para la verificación automática obligatoria; `playwright-cli` se usa para exploración/depuración manual asistida y la skill `impeccable` para la revisión visual y de experiencia cuando el cambio toca diseño o responsive.
+**Elección:** `@playwright/test` es la fuente de verdad para la verificación automática obligatoria; `playwright-cli` se usa para exploración/depuración manual asistida y las skills de diseño (`impeccable`, `frontend-design`, `frontend-design-deslop`) para la revisión visual y de experiencia cuando el cambio toca diseño o responsive.
 
 ### Suite E2E incluida
 
@@ -169,9 +170,10 @@ Archivos:
 - `e2e/helpers.js`: rutas, viewports, colectores de errores de consola/peticiones, fixture PNG oscuro válido (sin bloques blancos en las capturas), detección de desbordamiento horizontal y capturas de evidencia.
 - `e2e/navigation.spec.js`: las 8 vistas cargan con HTTP 200, texto esperado y sin errores.
 - `e2e/consistency.spec.js`: comprueba en escritorio y móvil que todas las vistas comparten fondo, header/footer, tipografía de títulos, padding del layout y estilo de `.surface-card` (paleta única y sin `style.css` legado).
-- `e2e/responsive.spec.js`: escritorio y móvil `375x812`, `390x844`, `360x800`; `scrollWidth <= innerWidth`, controles fuera del viewport y columnas de grid.
-- `e2e/flows.spec.js`: flujos críticos con API mockeada (no requieren webcam, modelos ni VPS): imagen con resultado, video con polling de tarea, historial con modales JSON/cards, live iniciar/ver estado/detener, live legado (`/live`) y error de apertura de cámara.
-- `e2e/accessibility.spec.js`: controles con nombre accesible, foco por teclado y objetivos táctiles ≥ 24 px en viewport móvil.
+- `e2e/responsive.spec.js`: escritorio y móvil `375x812`, `390x844`, `360x800`; `scrollWidth <= innerWidth`, controles fuera del viewport, columnas de grid y geometría del bento grid de la portada (3 + 2 en escritorio, una columna en móvil), hero centrado, tamaños de iconos/títulos y escala de iconos al hacer hover.
+- `e2e/flows.spec.js`: flujos críticos con API mockeada (no requieren webcam, modelos ni VPS): imagen con resultado, video con polling de tarea, historial con modales JSON/cards, live iniciar/ver estado/detener, live legado (`/live`), error de apertura de cámara y comprobación de iconos dinámicos con `aria-hidden`.
+- `e2e/model-info.spec.js`: apertura/cierre del modal de modelo en Imagen, Video y Stream (escritorio y móvil), cambio de modelo, cierre por botón/Escape/overlay, retorno de foco, modelo nuevo mockeado en caliente y estado degradado cuando `/models` falla.
+- `e2e/accessibility.spec.js`: controles con nombre accesible, foco por teclado, objetivos táctiles ≥ 24 px, un único `h1`, jerarquía de encabezados sin saltos, iconos decorativos con `aria-hidden`, modales `<dialog>` nativos, dropzones enfocables y tablas con `caption`/`scope`.
 
 ### Comandos
 
@@ -208,7 +210,7 @@ Variables de entorno útiles: `PW_HEADLESS=1`, `PW_SLOWMO`, `PW_TEST_TIMEOUT`, `
 | Evidencia | Ubicación / comprobación |
 |---|---|
 | Capturas escritorio y móvil | `test-results/evidence/desktop-<vista>.png` y `mobile-390x844-<vista>.png` |
-| Capturas de flujos | `test-results/evidence/flow-image-desktop.png`, `flow-image-mobile.png`, `flow-video-mobile.png`, `flow-live-mobile.png`, `flow-live-legacy-mobile.png`, `flow-history-cards-modal-mobile.png`, `flow-history-json-modal-mobile.png` |
+| Capturas de flujos | `test-results/evidence/flow-image-desktop.png`, `flow-image-mobile.png`, `flow-video-mobile.png`, `flow-live-mobile.png`, `flow-live-legacy-mobile.png`, `flow-history-cards-modal-mobile.png`, `flow-history-json-modal-mobile.png`, `flow-model-info-desktop.png`, `flow-model-info-mobile.png` |
 | Resultado de comprobaciones | Salida en verde de `npm run test:e2e` (navegación, consistencia visual, responsive, flujos y accesibilidad) |
 | Consola/red sin errores | Aserciones de `attachErrorCollectors`/`expectNoErrors` en cada test |
 | Fallos (para depurar) | `test-results/artifacts/...` con screenshot, video y `trace.zip`; abrir con `npx playwright show-trace <ruta>` |
@@ -240,7 +242,7 @@ Con la skill `impeccable` se revisan las capturas y la UI viva (jerarquía, resp
 2. Ejecutar `node scripts/run_e2e.mjs` con la ventana visible (o el spec correspondiente) y observar que avanza; si se queda bloqueado, revisar el log/timeout/watchdog.
 3. Revisar las capturas de `test-results/evidence/` en escritorio y móvil (`375x812`, `390x844`, `360x800`) y corregir solapamientos, cortes o controles poco accesibles.
 4. Completar el flujo funcional crítico (imagen, video, historial, live) con mocks o app real según disponibilidad; registrar la evidencia.
-5. Verificar accesibilidad básica (etiquetas, foco por teclado, tamaños táctiles ≥ 24 px) y documentar la revisión de contraste/legibilidad manual.
+5. Verificar accesibilidad y semántica (etiquetas, foco por teclado, tamaños táctiles ≥ 24 px, encabezados sin saltos, iconos decorativos con `aria-hidden`, modales `<dialog>`, tablas con `caption`/`scope`) y documentar la revisión de contraste/legibilidad manual.
 6. Registrar limitaciones conocidas (p. ej. sin VPS/móvil real o sin webcam física) y pedir la aprobación del usuario.
 
 ### Criterio de aceptación final del usuario (último evaluador)

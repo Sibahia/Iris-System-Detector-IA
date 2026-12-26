@@ -16,11 +16,11 @@ Backlog operativo del proyecto. El diseño de la aplicación de escritorio (Taur
 | Estado | Tareas | Nº |
 |---|---|---|
 | `Now` | TASK-005 | 1 |
-| `Next` | TASK-010, TASK-011, TASK-012, TASK-013, TASK-032, TASK-033, TASK-034, TASK-035 | 8 |
+| `Next` | TASK-010, TASK-011, TASK-012, TASK-013, TASK-032, TASK-033, TASK-034, TASK-035, TASK-036 | 9 |
 | `Later` | TASK-020, TASK-021, TASK-022, TASK-023, TASK-024, TASK-030 | 6 |
 | `Blocked` | TASK-031 (falta certificado de firma) | 1 |
 | `Done` | TASK-001, TASK-002, TASK-003, TASK-004, TASK-006 | 5 |
-| **Total** | | **21** |
+| **Total** | | **22** |
 
 ### Índice rápido
 
@@ -47,6 +47,7 @@ Backlog operativo del proyecto. El diseño de la aplicación de escritorio (Taur
 | TASK-033 | Corregir responsive móvil de la UI | 1 | Next | `BUG-14` |
 | TASK-034 | Análisis de imagen asíncrono y tolerante a fallos en VPS/móvil | 1 | Next | `BUG-15` |
 | TASK-035 | Investigar skills de testing de UI y criterio de evaluación final | 1 | Next | `CI-04` |
+| TASK-036 | Ficha de información de modelos en la interfaz | 1 | Next | — |
 
 ---
 
@@ -208,7 +209,7 @@ Backlog operativo del proyecto. El diseño de la aplicación de escritorio (Taur
 | Estado | Next |
 | Depende de | — |
 | Responsable | — |
-| Verificación | 2026-12-25 — Implementado: `npm run build` OK; `pytest tests/ -q` (169 passed, 10 deselected); Playwright en escritorio y `375x812`/`390x844`/`360x800` sin overflow horizontal ni errores de consola/red, con capturas en `test-results/evidence/`; flujos de imagen, video, historial y live (incluido `/live` legado) verificados con API mockeada. Diseño unificado con parciales y componentes compartidos (`.app-shell`, `.app-header`, `.app-main`, `.page-title`, `.surface-card`, `.btn-primary`, `.field-label`, `.input-field`), paleta única y estados oscuros para previews/resultados/feed; fixture E2E oscuro válido en lugar del PNG blanco. Pendiente: prueba en móvil real/VPS y aprobación final del usuario (anexo A); permanece en `Next`. |
+| Verificación | 2026-12-25 — Implementado: `npm run build` OK; `pytest tests/ -q` (169 passed, 10 deselected); Playwright en escritorio y `375x812`/`390x844`/`360x800` sin overflow horizontal ni errores de consola/red, con capturas en `test-results/evidence/`; flujos de imagen, video, historial y live (incluido `/live` legado) verificados con API mockeada. Diseño unificado con parciales y componentes compartidos (`.app-shell`, `.app-header`, `.app-main`, `.page-title`, `.surface-card`, `.btn-primary`, `.field-label`, `.input-field`), paleta única y estados oscuros para previews/resultados/feed; fixture E2E oscuro válido en lugar del PNG blanco. 2026-12-26 — Pulido: títulos de herramientas a 48 px en escritorio, cabecera/footer con marca SVG propia, copy unificado y semántica HTML (landmarks, fieldset/legend, tablas con caption y scope, dropzones `<button>`, modales `<dialog>`); evidencias y suite E2E actualizadas. Pendiente: prueba en móvil real/VPS y aprobación final del usuario (anexo A); permanece en `Next`. |
 
 **Criterios de aceptación**
 - Se añaden utilidades responsive en `static/css/custom.css` (`.metrics-grid`, `.class-cards-grid`, `.modal-cards-grid`) y se eliminan todos los `gridTemplateColumns` inline de `images.js`, `video.js`, `stream.js` y `logs.js`.
@@ -256,7 +257,7 @@ Backlog operativo del proyecto. El diseño de la aplicación de escritorio (Taur
 | Estado | Next |
 | Depende de | — |
 | Responsable | — |
-| Verificación | 2026-12-25 — Implementado: guía y comandos en `docs/es/TESTING.md` y `docs/en/TESTING.md`; suite E2E Playwright (`navigation`, `consistency`, `responsive`, `flows`, `accessibility`) con ventana visible por defecto, `slowMo`, timeouts y watchdog; `node scripts/run_e2e.mjs` en verde (56 tests). Pendiente: confirmación explícita del usuario sobre el criterio y checklist de aprobación; permanece en `Next`. |
+| Verificación | 2026-12-25 — Implementado: guía y comandos en `docs/es/TESTING.md` y `docs/en/TESTING.md`; suite E2E Playwright (`navigation`, `consistency`, `responsive`, `flows`, `accessibility`) con ventana visible por defecto, `slowMo`, timeouts y watchdog; `node scripts/run_e2e.mjs` en verde (56 tests). 2026-12-26 — Skills `frontend-design` y `frontend-design-deslop` instaladas y usadas junto a `impeccable`, `playwright-cli`, `test-driven-development`, `verification-before-completion` y `code-review`; suite ampliada a 63 tests (`model-info.spec.js`, portada con bento grid 3+2, hero centrado, iconos grandes y animados en escritorio y apilado en móvil, foco en dropzones, jerarquía de encabezados, iconos decorativos con `aria-hidden`, tablas con caption/scope y modales `<dialog>`). Pendiente: confirmación explícita del usuario sobre el criterio y checklist de aprobación; permanece en `Next`. |
 
 **Criterios de aceptación**
 - Investigar las skills/herramientas disponibles en el entorno (`impeccable`, `playwright-cli`, MCPs de navegador u otras) y documentar en `docs/es/TESTING.md` y `docs/en/TESTING.md` cuál usar, con comandos reproducibles y ejemplos.
@@ -268,6 +269,30 @@ Backlog operativo del proyecto. El diseño de la aplicación de escritorio (Taur
 - Seguir la guía documentada sobre una vista de ejemplo y aportar las evidencias que genere el agente.
 - `npx playwright test` (o el comando documentado) ejecuta los flujos críticos.
 - El usuario revisa y confirma explícitamente el criterio y el checklist de aprobación.
+
+### TASK-036 — Ficha de información de modelos en la interfaz
+
+| Campo | Valor |
+|---|---|
+| Fase | 1 |
+| Origen | Nuevo; relacionado con TASK-033, TASK-035 |
+| Tamaño | M |
+| Estado | Next |
+| Depende de | — |
+| Responsable | — |
+| Verificación | 2026-12-26 — Implementado: `src/detection/model_info.py` devuelve fichas en español para modelos curados y fallback para modelos nuevos; `/models` añade `details[nombre].info` de forma aditiva; modal `<dialog>` accesible con foco, Escape, overlay y retorno de foco en Imagen, Video y Stream; `model-info.js` centraliza la carga de `/models` y muestra resumen, grupos, alertas con riesgo y recomendación. Pruebas unitarias nuevas en `tests/test_model_info.py` y `tests/test_dynamic_models_api.py`; E2E en `e2e/model-info.spec.js` y capturas en `test-results/evidence/` (`flow-model-info-desktop.png`, `flow-model-info-mobile.png`). Pendiente: revisión de evidencias y aprobación explícita del usuario; permanece en `Next`. |
+
+**Criterios de aceptación**
+- `/models` mantiene sus claves actuales y añade `details[nombre].info` sin rutas internas ni descripciones de datasets.
+- Los cuatro modelos incluidos tienen ficha curada (uso, qué detecta, alertas con riesgo y recomendación); un modelo nuevo descubierto en caliente obtiene una ficha generada automáticamente.
+- Imagen, Video y Stream muestran un botón **Ver detalles del modelo** bajo el selector, un resumen del modelo activo y un modal nativo `<dialog>` con cierre por botón, Escape y overlay, foco inicial y retorno al disparador.
+- El modal actualiza su contenido al cambiar de modelo; si `/models` falla, el selector y el botón muestran un estado degradado comprensible.
+- E2E cubre apertura/cierre en escritorio y móvil, cambio de modelo, modelo dinámico mockeado y ausencia de overflow; accesibilidad sin iconos decorativos sin `aria-hidden`.
+
+**Verificación**
+- `pytest tests/test_model_info.py tests/test_dynamic_models_api.py -q`.
+- `npm run build` y `node scripts/run_e2e.mjs --headless` (incluye `e2e/model-info.spec.js`).
+- Revisar `test-results/evidence/flow-model-info-desktop.png` y `flow-model-info-mobile.png`; aprobación explícita del usuario antes de pasar a `Done`.
 
 ---
 

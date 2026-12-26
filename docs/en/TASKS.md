@@ -16,11 +16,11 @@ Operational backlog of the project. The desktop application design (Tauri v2) is
 | State | Tasks | Count |
 |---|---|---|
 | `Now` | TASK-005 | 1 |
-| `Next` | TASK-010, TASK-011, TASK-012, TASK-013, TASK-032, TASK-033, TASK-034, TASK-035 | 8 |
+| `Next` | TASK-010, TASK-011, TASK-012, TASK-013, TASK-032, TASK-033, TASK-034, TASK-035, TASK-036 | 9 |
 | `Later` | TASK-020, TASK-021, TASK-022, TASK-023, TASK-024, TASK-030 | 6 |
 | `Blocked` | TASK-031 (missing signing certificate) | 1 |
 | `Done` | TASK-001, TASK-002, TASK-003, TASK-004, TASK-006 | 5 |
-| **Total** | | **21** |
+| **Total** | | **22** |
 
 ### Quick index
 
@@ -47,6 +47,7 @@ Operational backlog of the project. The desktop application design (Tauri v2) is
 | TASK-033 | Fix mobile responsive UI | 1 | Next | `BUG-14` |
 | TASK-034 | Async, failure-tolerant image analysis on VPS/mobile | 1 | Next | `BUG-15` |
 | TASK-035 | Investigate UI testing skills and final evaluation criteria | 1 | Next | `CI-04` |
+| TASK-036 | Model information card in the interface | 1 | Next | — |
 
 ---
 
@@ -208,7 +209,7 @@ Operational backlog of the project. The desktop application design (Tauri v2) is
 | State | Next |
 | Depends on | — |
 | Owner | — |
-| Verification | 2026-12-25 — Implemented: `npm run build` OK; `pytest tests/ -q` (169 passed, 10 deselected); Playwright on desktop and `375x812`/`390x844`/`360x800` with no horizontal overflow or console/network errors, screenshots in `test-results/evidence/`; image, video, history and live (including legacy `/live`) flows verified with mocked APIs. Unified design with shared partials and components (`.app-shell`, `.app-header`, `.app-main`, `.page-title`, `.surface-card`, `.btn-primary`, `.field-label`, `.input-field`), single palette and dark states for previews/results/feed; valid dark E2E fixture replaces the white PNG. Pending: real mobile/VPS test and user final approval (annex A); remains in `Next`. |
+| Verification | 2026-12-25 — Implemented: `npm run build` OK; `pytest tests/ -q` (169 passed, 10 deselected); Playwright on desktop and `375x812`/`390x844`/`360x800` with no horizontal overflow or console/network errors, screenshots in `test-results/evidence/`; image, video, history and live (including legacy `/live`) flows verified with mocked APIs. Unified design with shared partials and components (`.app-shell`, `.app-header`, `.app-main`, `.page-title`, `.surface-card`, `.btn-primary`, `.field-label`, `.input-field`), single palette and dark states for previews/results/feed; valid dark E2E fixture replaces the white PNG. 2026-12-26 — Polish: tool headings reduced to 48 px on desktop, header/footer use the custom SVG brand mark, unified copy and semantic HTML (landmarks, fieldset/legend, tables with caption/scope, `<button>` dropzones, `<dialog>` modals); evidence and E2E suite refreshed. Pending: real mobile/VPS test and user final approval (annex A); remains in `Next`. |
 
 **Acceptance criteria**
 - Responsive utilities added in `static/css/custom.css` (`.metrics-grid`, `.class-cards-grid`, `.modal-cards-grid`) and all inline `gridTemplateColumns` removed from `images.js`, `video.js`, `stream.js` and `logs.js`.
@@ -256,7 +257,7 @@ Operational backlog of the project. The desktop application design (Tauri v2) is
 | State | Next |
 | Depends on | — |
 | Owner | — |
-| Verification | 2026-12-25 — Implemented: guide and commands in `docs/es/TESTING.md` and `docs/en/TESTING.md`; Playwright E2E suite (`navigation`, `consistency`, `responsive`, `flows`, `accessibility`) with a visible window by default, `slowMo`, timeouts and watchdog; `node scripts/run_e2e.mjs` green (56 tests). Pending: explicit user confirmation of the criteria and approval checklist; remains in `Next`. |
+| Verification | 2026-12-25 — Implemented: guide and commands in `docs/es/TESTING.md` and `docs/en/TESTING.md`; Playwright E2E suite (`navigation`, `consistency`, `responsive`, `flows`, `accessibility`) with a visible window by default, `slowMo`, timeouts and watchdog; `node scripts/run_e2e.mjs` green (56 tests). 2026-12-26 — `frontend-design` and `frontend-design-deslop` skills installed and used together with `impeccable`, `playwright-cli`, `test-driven-development`, `verification-before-completion` and `code-review`; suite expanded to 63 tests (`model-info.spec.js`, home page with large 3+2 bento grid, centered hero, larger animated icons and mobile stacking, dropzone focus, heading hierarchy, decorative icons with `aria-hidden`, table caption/scope and native `<dialog>` modals). Pending: explicit user confirmation of the criteria and approval checklist; remains in `Next`. |
 
 **Acceptance criteria**
 - Investigate available environment skills/tools (`impeccable`, `playwright-cli`, browser MCPs or others) and document in `docs/es/TESTING.md` and `docs/en/TESTING.md` which to use, with reproducible commands and examples.
@@ -268,6 +269,30 @@ Operational backlog of the project. The desktop application design (Tauri v2) is
 - Follow the documented guide on a sample view and provide the evidence generated by the agent.
 - `npx playwright test` (or documented command) runs the critical flows.
 - The user reviews and explicitly confirms the criteria and approval checklist.
+
+### TASK-036 — Model information card in the interface
+
+| Field | Value |
+|---|---|
+| Phase | 1 |
+| Origin | New; related to TASK-033, TASK-035 |
+| Size | M |
+| State | Next |
+| Depends on | — |
+| Owner | — |
+| Verification | 2026-12-26 — Implemented: `src/detection/model_info.py` returns Spanish cards for curated models and a fallback for new models; `/models` adds `details[name].info` additively; accessible `<dialog>` modal with focus management, Escape/overlay close and focus return in Image, Video and Stream; `model-info.js` centralizes `/models` loading and shows summary, groups, alerts with risk and recommendation. New unit tests in `tests/test_model_info.py` and `tests/test_dynamic_models_api.py`; E2E in `e2e/model-info.spec.js` and screenshots in `test-results/evidence/` (`flow-model-info-desktop.png`, `flow-model-info-mobile.png`). Pending: user evidence review and explicit approval; remains in `Next`. |
+
+**Acceptance criteria**
+- `/models` keeps its current keys and adds `details[name].info` without internal paths or dataset descriptions.
+- The four bundled models have curated cards (purpose, detections, alerts with risk and recommendation); a new hot-discovered model gets a generated card.
+- Image, Video and Stream show a **Ver detalles del modelo** button under the selector, a summary of the active model and a native `<dialog>` modal with button, Escape and overlay close, initial focus and focus return to the trigger.
+- The modal updates when the model changes; if `/models` fails, the selector and button show an understandable degraded state.
+- E2E covers open/close on desktop and mobile, model switching, a mocked dynamic model and no overflow; accessibility has no decorative icons missing `aria-hidden`.
+
+**Verification**
+- `pytest tests/test_model_info.py tests/test_dynamic_models_api.py -q`.
+- `npm run build` and `node scripts/run_e2e.mjs --headless` (includes `e2e/model-info.spec.js`).
+- Review `test-results/evidence/flow-model-info-desktop.png` and `flow-model-info-mobile.png`; explicit user approval before moving to `Done`.
 
 ---
 

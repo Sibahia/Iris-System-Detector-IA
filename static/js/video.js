@@ -1,427 +1,411 @@
-let currentVideoUrl = null;
-let currentResult = null;
-const ALLOWED_VIDEO_EXTS = ['.mp4', '.avi', '.mov', '.mkv', '.webm'];
+(function () {
+  'use strict';
 
-function getVideoThumbnail(file, maxTime = 0.5) {
-    return new Promise((resolve) => {
-        const video = document.createElement('video');
-        video.muted = true;
-        video.playsinline = true;
-        video.preload = 'metadata';
-        video.src = URL.createObjectURL(file);
-        video.addEventListener('loadedmetadata', () => {
-            const seekTo = Math.min(maxTime, video.duration * 0.1 || 0.5);
-            video.currentTime = seekTo;
-        });
-        video.addEventListener('seeked', () => {
-            const canvas = document.createElement('canvas');
-            canvas.width = video.videoWidth;
-            canvas.height = video.videoHeight;
-            canvas.getContext('2d').drawImage(video, 0, 0);
-            URL.revokeObjectURL(video.src);
-            resolve(canvas.toDataURL('image/jpeg', 0.7));
-        });
-        video.addEventListener('error', () => {
-            URL.revokeObjectURL(video.src);
-            resolve('');
-        });
+  let currentResult = null;
+  const ALLOWED_VIDEO_EXTS = ['.mp4', '.avi', '.mov', '.mkv', '.webm'];
+
+  function escapeHtml(value) {
+    return String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function getVideoThumbnail(file, maxTime) {
+    return new Promise(function (resolve) {
+      const video = document.createElement('video');
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = 'metadata';
+      video.src = URL.createObjectURL(file);
+      video.addEventListener('loadedmetadata', function () {
+        const seekTo = Math.min(maxTime || 0.5, video.duration * 0.1 || 0.5);
+        video.currentTime = seekTo;
+      });
+      video.addEventListener('seeked', function () {
+        const canvas = document.createElement('canvas');
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        canvas.getContext('2d').drawImage(video, 0, 0);
+        URL.revokeObjectURL(video.src);
+        resolve(canvas.toDataURL('image/jpeg', 0.7));
+      });
+      video.addEventListener('error', function () {
+        URL.revokeObjectURL(video.src);
+        resolve('');
+      });
     });
-}
+  }
 
-function initVideoUpload() {
-    const dropzone = document.getElementById('video-dropzone');
-    const fileInput = document.getElementById('videoFile');
-    const fileName = document.getElementById('fileName');
-
-    if (!dropzone || !fileInput) return;
-
-    dropzone.addEventListener('click', () => fileInput.click());
-
-    fileInput.addEventListener('change', () => {
-        const file = fileInput.files[0];
-        if (!file) return;
-
-        var ext = '.' + file.name.split('.').pop().toLowerCase();
-        if (ALLOWED_VIDEO_EXTS.indexOf(ext) === -1) {
-            showVideoError('Tipo de archivo no permitido. Formatos aceptados: MP4, AVI, MOV, MKV, WEBM.');
-            return;
-        }
-
-        fileName.textContent = file.name;
-        getVideoThumbnail(file).then(dataUrl => {
-            if (dataUrl) {
-                dropzone.style.backgroundImage = 'url(' + dataUrl + ')';
-                dropzone.style.backgroundSize = 'cover';
-                dropzone.style.backgroundPosition = 'center';
-                dropzone.classList.add('has-preview');
-            }
-        });
-        document.getElementById('results').classList.add('hidden');
-        document.getElementById('loading').classList.add('hidden');
-    });
-
-    dropzone.addEventListener('dragover', (e) => {
-        e.preventDefault();
-        dropzone.style.borderColor = '#ff8c00';
-        dropzone.style.backgroundColor = 'rgba(255, 140, 0, 0.05)';
-    });
-
-    dropzone.addEventListener('dragleave', () => {
-        dropzone.style.borderColor = 'rgba(255, 255, 255, 0.2)';
-        dropzone.style.backgroundColor = '';
-    });
-
-    dropzone.addEventListener('drop', (e) => {
-        e.preventDefault();
-        dropzone.style.borderColor = 'rgba(255, 255, 255, 0.2)';
-        dropzone.style.backgroundColor = '';
-        if (e.dataTransfer.files.length > 0) {
-            fileInput.files = e.dataTransfer.files;
-            fileInput.dispatchEvent(new Event('change'));
-        }
-    });
-}
-
-function updateFileName(input) {
-    const display = document.getElementById('fileName');
-    const dropzone = document.getElementById('video-dropzone');
-    
-    if (input.files && input.files.length > 0) {
-        display.textContent = input.files[0].name;
-        getVideoThumbnail(input.files[0]).then(dataUrl => {
-            if (dataUrl) {
-                dropzone.style.backgroundImage = 'url(' + dataUrl + ')';
-                dropzone.style.backgroundSize = 'cover';
-                dropzone.style.backgroundPosition = 'center';
-                dropzone.classList.add('has-preview');
-            }
-        });
-        document.getElementById('results').classList.add('hidden');
-        document.getElementById('loading').classList.add('hidden');
-    } else {
-        display.textContent = 'Haz clic para buscar o arrastra el video';
-        resetUploadUI();
-    }
-}
-
-function resetUploadUI() {
+  function resetUploadUI() {
     const dropzone = document.getElementById('video-dropzone');
     const fileName = document.getElementById('fileName');
     if (dropzone) {
-        dropzone.classList.remove('has-preview');
-        dropzone.style.backgroundImage = '';
-        dropzone.style.backgroundSize = '';
-        dropzone.style.backgroundPosition = '';
+      dropzone.classList.remove('has-preview', 'is-dragover');
+      dropzone.style.backgroundImage = '';
     }
-    if (fileName) fileName.textContent = 'Haz clic para buscar o arrastra el video';
-}
+    if (fileName) fileName.textContent = 'Haz clic para buscar o arrastra un video';
+  }
 
-async function initModelSelect() {
-    const select = document.getElementById('model-select');
-    if (!select) return;
+  function applyVideoSelection(file) {
+    const dropzone = document.getElementById('video-dropzone');
+    const fileName = document.getElementById('fileName');
+    if (!dropzone || !fileName) return;
+    fileName.textContent = file.name;
+    getVideoThumbnail(file).then(function (dataUrl) {
+      if (dataUrl) {
+        dropzone.style.backgroundImage = 'url(' + dataUrl + ')';
+        dropzone.classList.add('has-preview');
+      }
+    });
+    document.getElementById('results').classList.add('hidden');
+    document.getElementById('loading').classList.add('hidden');
+  }
 
+  function initVideoUpload() {
+    const dropzone = document.getElementById('video-dropzone');
+    const fileInput = document.getElementById('videoFile');
+
+    if (!dropzone || !fileInput) return;
+
+    dropzone.addEventListener('click', function () {
+      fileInput.click();
+    });
+
+    fileInput.addEventListener('click', function () {
+      fileInput.value = '';
+    });
+
+    fileInput.addEventListener('change', function () {
+      const file = fileInput.files[0];
+      if (!file) return;
+
+      const ext = '.' + file.name.split('.').pop().toLowerCase();
+      if (ALLOWED_VIDEO_EXTS.indexOf(ext) === -1) {
+        showVideoError('Tipo de archivo no permitido. Formatos aceptados: MP4, AVI, MOV, MKV y WEBM.');
+        return;
+      }
+      applyVideoSelection(file);
+    });
+
+    dropzone.addEventListener('dragover', function (event) {
+      event.preventDefault();
+      dropzone.classList.add('is-dragover');
+    });
+
+    ['dragleave', 'drop'].forEach(function (eventName) {
+      dropzone.addEventListener(eventName, function (event) {
+        event.preventDefault();
+        dropzone.classList.remove('is-dragover');
+      });
+    });
+
+    dropzone.addEventListener('drop', function (event) {
+      if (event.dataTransfer.files.length > 0) {
+        fileInput.files = event.dataTransfer.files;
+        fileInput.dispatchEvent(new Event('change'));
+      }
+    });
+  }
+
+  async function initConfigInfo() {
     try {
-        const resp = await fetch('/models');
-        const data = await resp.json();
-        data.models.forEach(function (m) {
-            const opt = document.createElement('option');
-            opt.value = m;
-            opt.textContent = m;
-            if (m === data.default) opt.selected = true;
-            select.appendChild(opt);
-        });
-    } catch (e) {
-        select.innerHTML = '<option value="">Models unavailable</option>';
+      const response = await fetch('/config');
+      const config = await response.json();
+      const info = document.getElementById('file-info');
+      if (info && config.max_file_size_mb) {
+        info.textContent = 'Tamaño máximo de archivo: ' + config.max_file_size_mb + ' MB';
+      }
+    } catch (error) {
+      /* la información de tamaño es opcional */
     }
+  }
 
-    try {
-        var cfgResp = await fetch('/config');
-        var cfg = await cfgResp.json();
-        var info = document.getElementById('file-info');
-        if (info && cfg.max_file_size_mb) {
-            info.textContent = 'Tamaño máximo de archivo: ' + cfg.max_file_size_mb + 'MB';
-        }
-    } catch (e) {}
-}
-
-function initConfidenceSlider() {
+  function initConfidenceSlider() {
     const slider = document.getElementById('confidence-slider');
     const valueDisplay = document.getElementById('confidence-value');
     if (slider && valueDisplay) {
-        slider.addEventListener('input', function (e) {
-            valueDisplay.textContent = e.target.value;
-        });
+      slider.addEventListener('input', function (event) {
+        valueDisplay.textContent = event.target.value;
+      });
     }
-}
+  }
 
-async function uploadVideo() {
+  function setAnalyzeButtonBusy(busy) {
+    const btn = document.getElementById('analyze-btn');
+    if (!btn) return;
+    btn.disabled = busy;
+    btn.innerHTML = busy
+      ? '<span class="material-symbols-outlined animate-spin" aria-hidden="true">progress_activity</span> Procesando…'
+      : '<span class="material-symbols-outlined" aria-hidden="true">play_arrow</span> Iniciar análisis';
+  }
+
+  function setProgress(progress) {
+    const bar = document.getElementById('progressBar');
+    const text = document.getElementById('progressText');
+    const track = bar ? bar.parentElement : null;
+    const value = Math.max(0, Math.min(100, Number(progress) || 0));
+    if (bar) bar.style.width = value + '%';
+    if (text) text.textContent = value + '%';
+    if (track && track.hasAttribute('role')) track.setAttribute('aria-valuenow', String(value));
+  }
+
+  async function uploadVideo() {
     const fileInput = document.getElementById('videoFile');
     const file = fileInput.files[0];
-    const btn = document.getElementById('analyze-btn');
-    
+
     if (!file) {
-        showVideoError('Por favor selecciona un video');
-        return;
+      showVideoError('Selecciona un video antes de iniciar el análisis.');
+      return;
     }
 
-    // Disable button + spinner
-    btn.disabled = true;
-    btn.innerHTML = '<span class="material-symbols-outlined animate-spin">sync</span> Procesando...';
-
-    // Reset UI
+    setAnalyzeButtonBusy(true);
     document.getElementById('loading').classList.remove('hidden');
     document.getElementById('results').classList.add('hidden');
-    document.getElementById('progressBar').style.width = '0%';
-    document.getElementById('progressText').textContent = '0%';
+    setProgress(0);
 
     const formData = new FormData();
     formData.append('file', file);
 
     try {
-        const threshold = document.getElementById('crowdThreshold').value;
-        const confidence = document.getElementById('confidence-slider').value;
-        const modelSelect = document.getElementById('model-select');
-        const modelName = modelSelect ? modelSelect.value : '';
-        let url = `/analyze-yolo?crowd_threshold=${threshold}&confidence=${confidence}`;
-        if (modelName) url += '&model_name=' + encodeURIComponent(modelName);
-        const response = await fetch(url, {
-            method: 'POST',
-            body: formData
-        });
+      const threshold = document.getElementById('crowdThreshold').value;
+      const confidence = document.getElementById('confidence-slider').value;
+      const modelSelect = document.getElementById('model-select');
+      const modelName = modelSelect ? modelSelect.value : '';
+      let url = '/analyze-yolo?crowd_threshold=' + encodeURIComponent(threshold) +
+        '&confidence=' + encodeURIComponent(confidence);
+      if (modelName) url += '&model_name=' + encodeURIComponent(modelName);
 
-        const data = await response.json();
+      const response = await fetch(url, { method: 'POST', body: formData });
+      const data = await response.json();
 
-        if (!response.ok) {
-            throw new Error(data.detail || 'Error al iniciar el análisis');
-        }
-        
-        // Limpiamos el input después de iniciar la carga con éxito
-        fileInput.value = '';
-        resetUploadUI();
+      if (!response.ok) {
+        throw new Error(data.detail || 'No se pudo iniciar el análisis.');
+      }
 
-        if (data.task_id) {
-            pollTaskStatus(data.task_id);
-        } else {
-            throw new Error(data.detail || 'Error al iniciar el análisis');
-        }
+      fileInput.value = '';
+      resetUploadUI();
+
+      if (data.task_id) {
+        pollTaskStatus(data.task_id);
+      } else {
+        throw new Error(data.detail || 'No se pudo iniciar el análisis.');
+      }
     } catch (error) {
-        showVideoError(error.message || 'Error de conexión con el servidor.');
-        document.getElementById('loading').classList.add('hidden');
-        btn.disabled = false;
-        btn.innerHTML = '<span class="material-symbols-outlined icon-filled">play_arrow</span> Iniciar Análisis';
-        fileInput.value = '';
-        resetUploadUI();
+      showVideoError(error.message || 'Error de conexión con el servidor.');
+      document.getElementById('loading').classList.add('hidden');
+      setAnalyzeButtonBusy(false);
+      fileInput.value = '';
+      resetUploadUI();
     }
-}
+  }
 
-async function pollTaskStatus(taskId) {
-    const pollInterval = setInterval(async () => {
-        try {
-            const response = await fetch(`/tasks/${taskId}`);
-            const task = await response.json();
+  function pollTaskStatus(taskId) {
+    const pollInterval = setInterval(async function () {
+      try {
+        const response = await fetch('/tasks/' + encodeURIComponent(taskId));
+        const task = await response.json();
 
-            if (task.status === 'processing') {
-                document.getElementById('progressBar').style.width = task.progress + '%';
-                document.getElementById('progressText').textContent = task.progress + '%';
-            } else if (task.status === 'completed') {
-                clearInterval(pollInterval);
-                document.getElementById('loading').classList.add('hidden');
-                const btn = document.getElementById('analyze-btn');
-                if (btn) { btn.disabled = false; btn.innerHTML = '<span class="material-symbols-outlined icon-filled">play_arrow</span> Iniciar Análisis'; }
-                displayResults(task.result);
-            } else if (task.status === 'failed') {
-                clearInterval(pollInterval);
-                document.getElementById('loading').classList.add('hidden');
-                const btn = document.getElementById('analyze-btn');
-                if (btn) { btn.disabled = false; btn.innerHTML = '<span class="material-symbols-outlined icon-filled">play_arrow</span> Iniciar Análisis'; }
-                showVideoError(task.error || 'El análisis falló.');
-            }
-        } catch (error) {
-            clearInterval(pollInterval);
-            document.getElementById('loading').classList.add('hidden');
-            const btn = document.getElementById('analyze-btn');
-            if (btn) { btn.disabled = false; btn.innerHTML = '<span class="material-symbols-outlined icon-filled">play_arrow</span> Iniciar Análisis'; }
-            console.error('Error polling:', error);
+        if (task.status === 'processing') {
+          setProgress(task.progress);
+        } else if (task.status === 'completed') {
+          clearInterval(pollInterval);
+          document.getElementById('loading').classList.add('hidden');
+          setAnalyzeButtonBusy(false);
+          displayResults(task.result);
+        } else if (task.status === 'failed') {
+          clearInterval(pollInterval);
+          document.getElementById('loading').classList.add('hidden');
+          setAnalyzeButtonBusy(false);
+          showVideoError(task.error || 'El análisis no pudo completarse.');
         }
+      } catch (error) {
+        clearInterval(pollInterval);
+        document.getElementById('loading').classList.add('hidden');
+        setAnalyzeButtonBusy(false);
+        showVideoError('Se perdió la conexión mientras se procesaba el video.');
+      }
     }, 1000);
-}
+  }
 
-function displayResults(result) {
+  function getGroupStyle(groupName) {
+    const n = groupName.toLowerCase();
+    if (n.indexOf('person') !== -1 || n.indexOf('persona') !== -1) {
+      return { borderColor: 'border-blue-400/30', textColor: 'text-blue-400', icon: 'person' };
+    }
+    if (n.indexOf('weapon') !== -1 || n.indexOf('armed') !== -1 || n.indexOf('arma') !== -1) {
+      return { borderColor: 'border-red-500/30', textColor: 'text-red-400', icon: 'warning' };
+    }
+    if (n.indexOf('police') !== -1 || n.indexOf('autoridad') !== -1) {
+      return { borderColor: 'border-cyan-400/30', textColor: 'text-cyan-400', icon: 'local_police' };
+    }
+    if (n.indexOf('prison') !== -1 || n.indexOf('preso') !== -1) {
+      return { borderColor: 'border-purple-400/30', textColor: 'text-purple-400', icon: 'lock' };
+    }
+    if (n.indexOf('behavior') !== -1 || n.indexOf('assault') !== -1 || n.indexOf('fight') !== -1 || n.indexOf('kidnap') !== -1 || n.indexOf('terror') !== -1 || n.indexOf('robbery') !== -1) {
+      return { borderColor: 'border-amber-400/30', textColor: 'text-amber-400', icon: 'gavel' };
+    }
+    return { borderColor: 'border-primary-container/30', textColor: 'text-primary', icon: 'category' };
+  }
+
+  function displayResults(result) {
     currentResult = result;
     const metricsDiv = document.getElementById('metrics');
 
     const anomalyTypesCount = result.anomaly_types
-        ? Object.keys(result.anomaly_types).length
-        : 0;
+      ? Object.keys(result.anomaly_types).length
+      : 0;
 
     function metricCard(label, value, blocked) {
-        if (blocked) {
-            return `
-                <div class="surface-card p-3 flex flex-col gap-1 text-center justify-center opacity-35 border border-white/5 bg-white/[0.02] cursor-not-allowed select-none">
-                    <span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider flex items-center justify-center gap-1">
-                        <span class="material-symbols-outlined text-sm">lock</span> ${label}
-                    </span>
-                    <div class="text-on-surface-variant/30 text-label-sm font-medium">—</div>
-                </div>
-            `;
-        }
-        return `
-            <div class="surface-card p-3 flex flex-col gap-1 transition-all text-center justify-center">
-                <span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">${label}</span>
-                <div class="font-headline-md text-headline-md text-on-surface">${value}</div>
-            </div>
-        `;
+      if (blocked) {
+        return '<div class="surface-card flex cursor-not-allowed select-none flex-col justify-center gap-1 border border-white/5 bg-white/[0.02] p-3 text-center opacity-35">' +
+          '<span class="flex items-center justify-center gap-1 font-label-sm text-label-sm text-on-surface-variant">' +
+            '<span class="material-symbols-outlined text-sm" aria-hidden="true">lock</span>' + escapeHtml(label) +
+          '</span>' +
+          '<div class="text-label-sm font-medium text-on-surface-variant/30">—</div>' +
+        '</div>';
+      }
+      return '<div class="surface-card flex flex-col justify-center gap-1 p-3 text-center">' +
+        '<span class="font-label-sm text-label-sm text-on-surface-variant">' + escapeHtml(label) + '</span>' +
+        '<div class="font-headline-md text-headline-md text-on-surface">' + escapeHtml(value) + '</div>' +
+      '</div>';
     }
 
     function riskCard() {
-        const riskColors = { normal: '#4ade80', bajo: '#4ade80', medio: '#fbbf24', alto: '#f87171' };
-        const color = riskColors[result.risk_level] || '#4ade80';
-        const riskLabel = (result.risk_level || 'normal').toUpperCase();
-
-        return `
-            <div class="surface-card p-3 flex flex-col gap-1 transition-all text-center justify-center border border-primary-container/20 bg-primary-container/5 text-on-surface">
-                <span class="font-label-sm text-label-sm uppercase tracking-wider opacity-80 text-on-surface-variant">Nivel de Riesgo</span>
-                <div class="font-headline-md text-headline-md" style="color: ${color}">
-                    ${result.risk_percentage}% (${riskLabel})
-                </div>
-            </div>
-        `;
+      const riskColors = {
+        normal: 'text-green-400',
+        bajo: 'text-green-400',
+        medio: 'text-amber-400',
+        alto: 'text-red-400',
+      };
+      const riskLevel = result.risk_level || 'normal';
+      const riskLabel = riskLevel.charAt(0).toUpperCase() + riskLevel.slice(1);
+      const color = riskColors[riskLevel] || riskColors.normal;
+      return '<div class="surface-card flex flex-col justify-center gap-1 border border-primary-container/20 bg-primary-container/5 p-3 text-center text-on-surface">' +
+        '<span class="font-label-sm text-label-sm text-on-surface-variant">Nivel de riesgo</span>' +
+        '<div class="font-headline-md text-headline-md ' + color + '">' +
+          escapeHtml(result.risk_percentage) + '% (' + escapeHtml(riskLabel) + ')' +
+        '</div>' +
+      '</div>';
     }
 
     const crowdThreshold = result.crowd_threshold ?? null;
     const maxPeople = result.max_people_detected ?? 0;
-    const peopleExceeded = crowdThreshold !== null && maxPeople >= crowdThreshold;
-    const peopleValue = String(maxPeople);
-
     const cards = [
-        { label: 'Frames Totales', value: result.total_frames ?? 0, blocked: false },
-        { label: 'Frames Anómalos', value: result.anomaly_frames ?? 0, blocked: !result.anomaly_frames },
-        { label: 'Tasa Anomalías', value: (result.anomaly_rate != null ? (result.anomaly_rate * 100).toFixed(1) + '%' : '0%'), blocked: false },
-        { label: 'Máx. Personas', value: peopleValue, blocked: maxPeople === 0 },
-        { label: 'Máx. Armas', value: result.max_weapons_detected ?? 0, blocked: (result.max_weapons_detected ?? 0) === 0 },
-        { label: 'Tipos Anomalía', value: anomalyTypesCount, blocked: !anomalyTypesCount },
-        { label: 'Tiempo Proc.', value: (result.processing_time != null ? result.processing_time.toFixed(1) + 's' : '—'), blocked: false },
-        { label: 'Modelo', value: result.model_name || 'default', blocked: false },
+      { label: 'Frames totales', value: result.total_frames ?? 0, blocked: false },
+      { label: 'Frames anómalos', value: result.anomaly_frames ?? 0, blocked: !result.anomaly_frames },
+      { label: 'Tasa de anomalías', value: result.anomaly_rate != null ? (result.anomaly_rate * 100).toFixed(1) + '%' : '0%', blocked: false },
+      { label: 'Máx. personas', value: String(maxPeople), blocked: maxPeople === 0 },
+      { label: 'Máx. armas', value: result.max_weapons_detected ?? 0, blocked: (result.max_weapons_detected ?? 0) === 0 },
+      { label: 'Tipos de anomalía', value: anomalyTypesCount, blocked: !anomalyTypesCount },
+      { label: 'Tiempo de proceso', value: result.processing_time != null ? result.processing_time.toFixed(1) + ' s' : '—', blocked: false },
+      { label: 'Modelo', value: result.model_name || 'predeterminado', blocked: false },
     ];
 
-    const riskHtml = riskCard();
-    const metricHtml = cards.map(c => metricCard(c.label, c.value, c.blocked)).join('');
-    metricsDiv.innerHTML = metricHtml + riskHtml;
-
-    function getGroupStyle(groupName) {
-        var n = groupName.toLowerCase();
-        if (n.indexOf('person') !== -1 || n.indexOf('persona') !== -1) {
-            return { borderColor: 'border-blue-400/30', textColor: 'text-blue-400', icon: 'person' };
-        }
-        if (n.indexOf('weapon') !== -1 || n.indexOf('armed') !== -1 || n.indexOf('arma') !== -1) {
-            return { borderColor: 'border-red-500/30', textColor: 'text-red-500', icon: 'warning' };
-        }
-        if (n.indexOf('police') !== -1 || n.indexOf('autoridad') !== -1) {
-            return { borderColor: 'border-cyan-400/30', textColor: 'text-cyan-400', icon: 'local_police' };
-        }
-        if (n.indexOf('prison') !== -1 || n.indexOf('preso') !== -1) {
-            return { borderColor: 'border-purple-400/30', textColor: 'text-purple-400', icon: 'lock' };
-        }
-        if (n.indexOf('behavior') !== -1 || n.indexOf('assault') !== -1 || n.indexOf('fight') !== -1 || n.indexOf('kidnap') !== -1 || n.indexOf('terror') !== -1 || n.indexOf('robbery') !== -1) {
-            return { borderColor: 'border-amber-400/30', textColor: 'text-amber-400', icon: 'gavel' };
-        }
-        return { borderColor: 'border-primary-container/30', textColor: 'text-primary', icon: 'category' };
-    }
+    metricsDiv.innerHTML = cards.map(function (card) {
+      return metricCard(card.label, card.value, card.blocked);
+    }).join('') + riskCard();
 
     const classContainer = document.getElementById('class-cards');
     if (classContainer) {
-        const classGroups = result.class_groups || {};
-        const groupNames = Object.keys(classGroups);
+      const classGroups = result.class_groups || {};
+      const groupNames = Object.keys(classGroups);
 
-        if (groupNames.length > 0) {
-            classContainer.innerHTML = groupNames.map(gName => {
-                const g = classGroups[gName];
-                const total = g.count || 0;
-                const style = getGroupStyle(gName);
+      if (groupNames.length > 0) {
+        classContainer.innerHTML = groupNames.map(function (groupName) {
+          const group = classGroups[groupName];
+          const total = group.count || 0;
+          const style = getGroupStyle(groupName);
 
-                if (total === 0) {
-                    return `
-                        <div class="surface-card p-3 flex flex-col gap-1 text-center justify-center opacity-35 border border-white/5 bg-white/[0.02] cursor-not-allowed select-none">
-                            <span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider flex items-center justify-center gap-1">
-                                <span class="material-symbols-outlined text-sm">lock</span> ${gName}
-                            </span>
-                            <div class="text-on-surface-variant/30 text-label-sm font-medium">—</div>
-                        </div>
-                    `;
-                }
+          if (total === 0) {
+            return '<div class="surface-card flex cursor-not-allowed select-none flex-col justify-center gap-1 border border-white/5 bg-white/[0.02] p-3 text-center opacity-35">' +
+              '<span class="flex items-center justify-center gap-1 font-label-sm text-label-sm text-on-surface-variant">' +
+                '<span class="material-symbols-outlined text-sm" aria-hidden="true">lock</span>' + escapeHtml(groupName) +
+              '</span>' +
+              '<div class="text-label-sm font-medium text-on-surface-variant/30">—</div>' +
+            '</div>';
+          }
 
-                const detectedList = g.detected_natives || {};
-                const subItems = Object.keys(detectedList).map(n =>
-                    `<div class="flex items-center justify-between gap-2">
-                        <span class="text-label-xs text-on-surface-variant/80 truncate">${n}</span>
-                        <span class="text-label-xs font-bold ${style.textColor}">×${detectedList[n]}</span>
-                    </div>`
-                ).join('');
+          const detectedList = group.detected_natives || {};
+          const subItems = Object.keys(detectedList).map(function (name) {
+            return '<div class="flex items-center justify-between gap-2">' +
+              '<span class="truncate text-label-xs text-on-surface-variant/80">' + escapeHtml(name) + '</span>' +
+              '<span class="text-label-xs font-bold ' + style.textColor + '">×' + escapeHtml(detectedList[name]) + '</span>' +
+            '</div>';
+          }).join('');
 
-                return `
-                    <div class="surface-card p-stack-md flex flex-col items-center justify-center text-center ${style.borderColor}">
-                        <span class="font-label-sm text-label-sm text-on-surface-variant uppercase flex items-center justify-center gap-2">
-                            <span class="material-symbols-outlined text-sm ${style.textColor}">${style.icon}</span> ${gName}
-                        </span>
-                        <div class="font-headline-md text-headline-md ${style.textColor} text-center mt-1">${total}</div>
-                        <span class="font-label-xs text-label-xs text-on-surface-variant/60 uppercase tracking-wider mt-0.5">detectado(s)</span>
-                        ${subItems ? `<div class="border-t border-white/10 pt-2 mt-2 w-full flex flex-col gap-1">${subItems}</div>` : ''}
-                    </div>
-                `;
-            }).join('');
-        }
+          return '<div class="surface-card flex flex-col items-center justify-center p-stack-md text-center ' + style.borderColor + '">' +
+            '<span class="flex items-center justify-center gap-2 font-label-sm text-label-sm text-on-surface-variant">' +
+              '<span class="material-symbols-outlined text-sm ' + style.textColor + '" aria-hidden="true">' + style.icon + '</span>' + escapeHtml(groupName) +
+            '</span>' +
+            '<div class="mt-1 text-center font-headline-md text-headline-md ' + style.textColor + '">' + escapeHtml(total) + '</div>' +
+            '<span class="mt-0.5 font-label-xs text-label-xs text-on-surface-variant/70">detectado(s)</span>' +
+            (subItems ? '<div class="mt-2 flex w-full flex-col gap-1 border-t border-white/10 pt-2">' + subItems + '</div>' : '') +
+          '</div>';
+        }).join('');
+      } else {
+        classContainer.innerHTML = '';
+      }
     }
 
     const videoEl = document.getElementById('annotated-video');
     const videoContainer = document.getElementById('video-container');
     if (result.annotated_video_url) {
-        if (videoEl) videoEl.src = result.annotated_video_url;
-        if (videoContainer) videoContainer.classList.remove('hidden');
-        if (videoEl) videoEl.load();
+      if (videoEl) videoEl.src = result.annotated_video_url;
+      if (videoContainer) videoContainer.classList.remove('hidden');
+      if (videoEl) videoEl.load();
     } else {
-        if (videoEl) videoEl.removeAttribute('src');
-        if (videoContainer) videoContainer.classList.add('hidden');
+      if (videoEl) videoEl.removeAttribute('src');
+      if (videoContainer) videoContainer.classList.add('hidden');
     }
 
     document.getElementById('results').classList.remove('hidden');
-}
+  }
 
-function initExportJSON() {
+  function initExportJSON() {
     const btn = document.getElementById('export-json-btn');
     if (!btn) return;
     btn.addEventListener('click', function () {
-        if (!currentResult) return;
-        var json = JSON.stringify(currentResult, null, 2);
-        var blob = new Blob([json], { type: 'application/json' });
-        var url = URL.createObjectURL(blob);
-        var a = document.createElement('a');
-        a.href = url;
-        a.download = 'analysis_result.json';
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+      if (!currentResult) return;
+      const blob = new Blob([JSON.stringify(currentResult, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'analysis_result.json';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
     });
-}
+  }
 
-function showVideoError(msg) {
-    var el = document.getElementById('video-error-message');
+  function showVideoError(message) {
+    const el = document.getElementById('video-error-message');
     if (!el) return;
-    el.textContent = msg;
+    el.textContent = message;
     el.classList.remove('hidden');
     clearTimeout(el._hideTimer);
-    el._hideTimer = setTimeout(function () { el.classList.add('hidden'); }, 8000);
-}
+    el._hideTimer = setTimeout(function () {
+      el.classList.add('hidden');
+    }, 8000);
+  }
 
-function init() {
+  async function init() {
     initVideoUpload();
-    initModelSelect();
     initConfidenceSlider();
     initExportJSON();
-}
+    const analyzeBtn = document.getElementById('analyze-btn');
+    if (analyzeBtn) analyzeBtn.addEventListener('click', uploadVideo);
+    const pending = [initConfigInfo()];
+    if (window.IrisModelInfo) pending.push(window.IrisModelInfo.init());
+    await Promise.all(pending);
+  }
 
-if (document.readyState === 'loading') {
+  if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
-} else {
+  } else {
     init();
-}
+  }
+})();

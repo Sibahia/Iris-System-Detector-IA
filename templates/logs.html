@@ -1,123 +1,121 @@
 <!-- @include partials/head.html -->
 <!-- @include partials/header.html -->
 
-    <main class="app-main">
+    <main class="app-main" id="contenido">
         <header class="app-page-header">
             <h1 class="page-title">Historial</h1>
-            <p class="page-subtitle">Revisa y gestiona los análisis de video realizados por la IA.</p>
+            <p class="page-subtitle">Consulta y gestiona los análisis de imagen, video y transmisión guardados.</p>
         </header>
 
         <div class="grid grid-cols-12 gap-4 md:gap-8">
-            <div class="col-span-12 surface-card p-4 md:p-6 flex flex-wrap items-center gap-3 md:gap-stack-md">
-                <div class="flex-1 basis-full sm:basis-auto min-w-0 relative">
+            <div class="surface-card col-span-12 flex flex-wrap items-center gap-3 p-4 md:gap-stack-md md:p-6">
+                <div class="relative min-w-0 flex-1 basis-full sm:basis-auto">
                     <span class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant" aria-hidden="true">search</span>
                     <input id="search-filename" aria-label="Buscar por nombre de archivo"
                         class="input-field pl-12"
-                        placeholder="Buscar por nombre de archivo..." type="text">
+                        placeholder="Buscar por nombre de archivo…" type="text">
                 </div>
-                <div class="flex items-center flex-wrap gap-2 md:gap-stack-sm">
-                    <div class="relative">
-                        <select id="filter-type" aria-label="Tipo de registro" class="input-field w-auto pr-10 cursor-pointer">
-                            <option value="">Todos</option>
-                            <option value="video">Video</option>
-                            <option value="image">Imagen</option>
-                            <option value="stream">Stream</option>
-                        </select>
-                        <span class="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-on-surface-variant text-sm" aria-hidden="true">expand_more</span>
-                    </div>
-                    <div class="relative">
-                        <select id="filter-rate" aria-label="Nivel de riesgo" class="input-field w-auto pr-10 cursor-pointer">
-                            <option value="">Todos los Riesgos</option>
-                            <option value="normal">Normal</option>
-                            <option value="bajo">Bajo</option>
-                            <option value="medio">Medio</option>
-                            <option value="alto">Alto</option>
-                        </select>
-                        <span class="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-on-surface-variant text-sm" aria-hidden="true">expand_more</span>
-                    </div>
-                    <button onclick="clearFilters()" class="btn-secondary">Limpiar</button>
+                <div class="flex flex-wrap items-center gap-2 md:gap-stack-sm">
+                    <select id="filter-type" aria-label="Tipo de registro" class="input-field select-field w-auto">
+                        <option value="">Todos los tipos</option>
+                        <option value="video">Video</option>
+                        <option value="image">Imagen</option>
+                        <option value="stream">Stream</option>
+                    </select>
+                    <select id="filter-rate" aria-label="Nivel de riesgo" class="input-field select-field w-auto">
+                        <option value="">Todos los riesgos</option>
+                        <option value="normal">Normal</option>
+                        <option value="bajo">Bajo</option>
+                        <option value="medio">Medio</option>
+                        <option value="alto">Alto</option>
+                    </select>
+                    <button id="clear-filters-btn" type="button" class="btn-secondary">Limpiar filtros</button>
                 </div>
             </div>
 
-            <div class="col-span-12 surface-card overflow-hidden">
+            <div class="surface-card col-span-12 overflow-hidden">
                 <div class="overflow-x-auto">
-                    <table class="w-full min-w-[900px] text-left border-collapse">
+                    <table class="w-full min-w-[900px] border-collapse text-left">
+                        <caption class="sr-only">Registros de análisis guardados</caption>
                         <thead>
-                            <tr class="bg-white/5 border-b border-white/10">
-                                <th class="px-6 py-5 font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">ID</th>
-                                <th class="px-6 py-5 font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Archivo</th>
-                                <th class="px-6 py-5 font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Fecha</th>
-                                <th class="px-6 py-5 font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Detalles</th>
-                                <th class="px-6 py-5 font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Umbral</th>
-                                <th class="px-6 py-5 font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Modelo</th>
-                                <th class="px-6 py-5 font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Eventos</th>
-                                <th class="px-6 py-5 font-label-md text-label-md text-on-surface-variant uppercase tracking-wider text-center">Riesgo</th>
-                                <th class="px-6 py-5 font-label-md text-label-md text-on-surface-variant uppercase tracking-wider text-center">Acciones</th>
+                            <tr class="border-b border-white/10 bg-white/5">
+                                <th scope="col" class="px-6 py-4 font-label-md text-label-md text-on-surface-variant">ID</th>
+                                <th scope="col" class="px-6 py-4 font-label-md text-label-md text-on-surface-variant">Archivo</th>
+                                <th scope="col" class="px-6 py-4 font-label-md text-label-md text-on-surface-variant">Fecha</th>
+                                <th scope="col" class="px-6 py-4 font-label-md text-label-md text-on-surface-variant">Detalles</th>
+                                <th scope="col" class="px-6 py-4 font-label-md text-label-md text-on-surface-variant">Umbral</th>
+                                <th scope="col" class="px-6 py-4 font-label-md text-label-md text-on-surface-variant">Modelo</th>
+                                <th scope="col" class="px-6 py-4 font-label-md text-label-md text-on-surface-variant">Eventos</th>
+                                <th scope="col" class="px-6 py-4 text-center font-label-md text-label-md text-on-surface-variant">Riesgo</th>
+                                <th scope="col" class="px-6 py-4 text-center font-label-md text-label-md text-on-surface-variant">Acciones</th>
                             </tr>
                         </thead>
                         <tbody id="history-body" class="divide-y divide-white/5"></tbody>
                     </table>
                 </div>
-                <div class="px-4 md:px-6 py-4 bg-white/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-white/5">
-                    <p id="pagination-info" class="font-label-sm text-label-sm text-on-surface-variant"></p>
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <button id="prev-page" onclick="changePage(-1)" class="btn-secondary btn-sm">← Anterior</button>
-                        <span id="page-indicator" class="font-label-sm text-label-sm text-on-surface-variant px-2"></span>
-                        <button id="next-page" onclick="changePage(1)" class="btn-secondary btn-sm">Siguiente →</button>
+                <div class="flex flex-col justify-between gap-3 border-t border-white/5 bg-white/5 px-4 py-4 sm:flex-row sm:items-center md:px-6">
+                    <p id="pagination-info" class="font-label-sm text-label-sm text-on-surface-variant" role="status" aria-live="polite"></p>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button id="prev-page" type="button" class="btn-secondary btn-sm">
+                            <span class="material-symbols-outlined text-sm" aria-hidden="true">chevron_left</span>
+                            Anterior
+                        </button>
+                        <span id="page-indicator" class="px-2 font-label-sm text-label-sm text-on-surface-variant"></span>
+                        <button id="next-page" type="button" class="btn-secondary btn-sm">
+                            Siguiente
+                            <span class="material-symbols-outlined text-sm" aria-hidden="true">chevron_right</span>
+                        </button>
                     </div>
                 </div>
             </div>
         </div>
     </main>
 
-    <!-- Modal: JSON Detail -->
-    <div id="json-detail-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4">
-        <div class="modal-overlay absolute inset-0" onclick="closeJsonDetailModal()"></div>
-        <div class="modal-panel relative rounded-2xl w-full max-w-3xl max-h-[90vh] md:max-h-[80vh] flex flex-col" onclick="event.stopPropagation()">
-            <div class="flex items-center justify-between gap-3 px-4 md:px-6 py-4 border-b border-white/10 shrink-0">
-                <h2 id="json-detail-title" class="font-headline-md text-lg md:text-headline-md text-on-surface font-bold break-words">JSON del Registro</h2>
-                <button onclick="closeJsonDetailModal()" aria-label="Cerrar" class="text-on-surface-variant hover:text-on-surface p-2 rounded-lg hover:bg-white/10 transition-colors shrink-0">
-                    <span class="material-symbols-outlined text-xl">close</span>
+    <dialog id="json-detail-modal" class="modal-dialog modal-dialog--medium" aria-labelledby="json-detail-title">
+        <div class="modal-dialog__panel">
+            <header class="modal-dialog__header">
+                <h2 id="json-detail-title" class="modal-dialog__title">JSON del registro</h2>
+                <button type="button" class="modal-close" data-dialog-close aria-label="Cerrar JSON del registro" data-dialog-initial-focus>
+                    <span class="material-symbols-outlined" aria-hidden="true">close</span>
                 </button>
+            </header>
+            <div id="json-detail-content" class="modal-dialog__body">
+                <div class="modal-loading">Cargando…</div>
             </div>
-            <div id="json-detail-content" class="overflow-y-auto p-4 md:p-6 flex-1">
-                <div class="text-center py-8 text-on-surface-variant">Cargando...</div>
-            </div>
-            <div class="flex flex-wrap justify-end gap-2 px-4 md:px-6 py-4 border-t border-white/10 shrink-0">
-                <button id="copy-json-detail-btn" onclick="copyJsonDetail()" class="btn-secondary btn-sm">
-                    <span class="material-symbols-outlined text-sm">content_copy</span>
+            <footer class="modal-dialog__footer">
+                <button id="copy-json-detail-btn" type="button" class="btn-secondary btn-sm">
+                    <span class="material-symbols-outlined text-sm" aria-hidden="true">content_copy</span>
                     Copiar JSON
                 </button>
-                <button onclick="closeJsonDetailModal()" class="btn-primary btn-sm">Cerrar</button>
-            </div>
+                <button type="button" class="btn-primary btn-sm" data-dialog-close>Cerrar</button>
+            </footer>
         </div>
-    </div>
+    </dialog>
 
-    <!-- Modal: Class Cards Detail -->
-    <div id="cards-detail-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4">
-        <div class="modal-overlay absolute inset-0" onclick="closeCardsDetailModal()"></div>
-        <div class="modal-panel relative rounded-2xl w-full max-w-5xl max-h-[90vh] md:max-h-[80vh] flex flex-col" onclick="event.stopPropagation()">
-            <div class="flex items-center justify-between gap-3 px-4 md:px-6 py-4 border-b border-white/10 shrink-0">
-                <h2 id="cards-detail-title" class="font-headline-md text-lg md:text-headline-md text-on-surface font-bold break-words">Lista de Clases</h2>
-                <button onclick="closeCardsDetailModal()" aria-label="Cerrar" class="text-on-surface-variant hover:text-on-surface p-2 rounded-lg hover:bg-white/10 transition-colors shrink-0">
-                    <span class="material-symbols-outlined text-xl">close</span>
+    <dialog id="cards-detail-modal" class="modal-dialog modal-dialog--wide" aria-labelledby="cards-detail-title">
+        <div class="modal-dialog__panel">
+            <header class="modal-dialog__header">
+                <h2 id="cards-detail-title" class="modal-dialog__title">Lista de clases</h2>
+                <button type="button" class="modal-close" data-dialog-close aria-label="Cerrar lista de clases" data-dialog-initial-focus>
+                    <span class="material-symbols-outlined" aria-hidden="true">close</span>
                 </button>
+            </header>
+            <div id="cards-view-toggle" class="hidden flex-wrap gap-2 border-b border-white/5 px-4 py-3 md:px-6">
+                <button id="view-grouped-btn" type="button" class="btn-primary btn-sm">Agrupado</button>
+                <button id="view-individual-btn" type="button" class="btn-secondary btn-sm">Individual</button>
             </div>
-            <div id="cards-view-toggle" class="hidden flex-wrap gap-2 px-4 md:px-6 py-3 border-b border-white/5 shrink-0">
-                <button id="view-grouped-btn" onclick="setCardsView('grouped')" class="btn-primary btn-sm">Agrupado</button>
-                <button id="view-individual-btn" onclick="setCardsView('individual')" class="btn-secondary btn-sm">Individual</button>
+            <div id="cards-detail-content" class="modal-dialog__body">
+                <div class="modal-loading">Cargando…</div>
             </div>
-            <div id="cards-detail-content" class="overflow-y-auto p-4 md:p-6 flex-1">
-                <div class="text-center py-8 text-on-surface-variant">Cargando...</div>
-            </div>
-            <div class="flex justify-end px-4 md:px-6 py-4 border-t border-white/10 shrink-0">
-                <button onclick="closeCardsDetailModal()" class="btn-primary btn-sm">Cerrar</button>
-            </div>
+            <footer class="modal-dialog__footer">
+                <button type="button" class="btn-primary btn-sm" data-dialog-close>Cerrar</button>
+            </footer>
         </div>
-    </div>
+    </dialog>
 
 <!-- @include partials/footer.html -->
 
+    <script src="/static/js/dialog.js"></script>
     <script src="/static/js/logs.js"></script>
 </body>
 </html>

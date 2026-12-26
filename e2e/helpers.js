@@ -8,13 +8,13 @@ const EVIDENCE_DIR = path.join(__dirname, '..', 'test-results', 'evidence');
 
 const ROUTES = [
   { slug: 'home', path: '/', expectedText: /Selecciona una opción/ },
-  { slug: 'image-analysis', path: '/image-analysis', expectedText: /Analizar Imágenes/ },
-  { slug: 'video-analysis', path: '/video-analysis', expectedText: /Subir Video para Análisis/ },
-  { slug: 'stream-analysis', path: '/stream-analysis', expectedText: /Iniciar Monitoreo/ },
-  { slug: 'live', path: '/live', expectedText: /Monitoreo en Vivo/ },
+  { slug: 'image-analysis', path: '/image-analysis', expectedText: /Analizar imagen/ },
+  { slug: 'video-analysis', path: '/video-analysis', expectedText: /Analizar video/ },
+  { slug: 'stream-analysis', path: '/stream-analysis', expectedText: /Monitoreo en tiempo real/ },
+  { slug: 'live', path: '/live', expectedText: /Monitoreo en vivo/ },
   { slug: 'logs', path: '/logs', expectedText: /Historial/ },
-  { slug: 'terminal-logs', path: '/terminal-logs', expectedText: /Logs del Sistema/ },
-  { slug: 'contributors', path: '/contributors', expectedText: /Contribuciones/ },
+  { slug: 'terminal-logs', path: '/terminal-logs', expectedText: /Logs del sistema/ },
+  { slug: 'contributors', path: '/contributors', expectedText: /Contribuidores/ },
 ];
 
 const MOBILE_VIEWPORTS = [
@@ -264,6 +264,18 @@ async function expectNoHorizontalOverflow(page, label) {
   ).toEqual([]);
 }
 
+async function expectDecorativeIconsHidden(page, label) {
+  const visibleUnhidden = await page.evaluate(() => {
+    return Array.from(document.querySelectorAll('.material-symbols-outlined'))
+      .filter((icon) => icon.getAttribute('aria-hidden') !== 'true')
+      .map((icon) => (icon.textContent || '').trim());
+  });
+  expect(
+    visibleUnhidden,
+    `${label}: iconos decorativos sin aria-hidden: ${JSON.stringify(visibleUnhidden)}`
+  ).toEqual([]);
+}
+
 async function takeEvidence(page, filename) {
   fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
   const filePath = path.join(EVIDENCE_DIR, filename);
@@ -282,6 +294,7 @@ async function takeEvidence(page, filename) {
       { timeout: 4000 }
     )
     .catch(() => {});
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: filePath, fullPage: true });
   return filePath;
 }
@@ -298,5 +311,6 @@ module.exports = {
   waitForRouteReady,
   measureOverflow,
   expectNoHorizontalOverflow,
+  expectDecorativeIconsHidden,
   takeEvidence,
 };

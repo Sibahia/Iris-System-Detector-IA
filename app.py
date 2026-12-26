@@ -85,6 +85,7 @@ from storage.database import (
 
 from logs.memory_handler import MemoryLogHandler
 from detection.model_registry import build_catalog, get_model_registry
+from detection.model_info import enrich_catalog_with_model_info
 from detection.model_utils import (
     compute_class_groups,
     get_native_class_names_for_model,
@@ -140,7 +141,7 @@ DEFAULT_MODEL = _initial_model_catalog["default"]
 
 
 def _get_model_catalog() -> Dict[str, Any]:
-    return build_catalog(MODELS_DIR)
+    return enrich_catalog_with_model_info(build_catalog(MODELS_DIR))
 
 
 def _resolve_model_selection(requested_model: Optional[str]) -> str:
@@ -749,32 +750,33 @@ def render_page(template_name: str, title_suffix: str = "") -> HTMLResponse:
     page_title = f"{SITE_TITLE} - {title_suffix}" if title_suffix else SITE_TITLE
     content = content.replace("{{SITE_TITLE}}", SITE_TITLE)
     content = content.replace("{{PAGE_TITLE}}", page_title)
+    content = content.replace("{{YEAR}}", str(datetime.now().year))
     return HTMLResponse(content=content)
 
 
 @app.get("/", response_class=HTMLResponse)
 async def view_root():
-    return render_page("index.html", "Navigation")
+    return render_page("index.html")
 
 
 @app.get("/logs", response_class=HTMLResponse)
 async def view_logs():
-    return render_page("logs.html", "Historial de Análisis")
+    return render_page("logs.html", "Historial")
 
 
 @app.get("/video-analysis", response_class=HTMLResponse)
 async def view_video_analysis():
-    return render_page("video.html", "Análisis de Video")
+    return render_page("video.html", "Analizar video")
 
 
 @app.get("/stream-analysis", response_class=HTMLResponse)
 async def view_stream_analysis():
-    return render_page("stream.html", "Monitoreo en Tiempo Real")
+    return render_page("stream.html", "Monitoreo en tiempo real")
 
 
 @app.get("/image-analysis", response_class=HTMLResponse)
 async def view_image_analysis():
-    return render_page("images.html", "Analizar Imágenes")
+    return render_page("images.html", "Analizar imagen")
 
 
 @app.get("/contributors", response_class=HTMLResponse)
@@ -874,7 +876,7 @@ async def get_logs(
 
 @app.get("/terminal-logs", response_class=HTMLResponse)
 async def terminal_logs_page():
-    return render_page("terminal_logs.html", "Logs del Sistema")
+    return render_page("terminal_logs.html", "Logs del sistema")
 
 
 # =====================================================================
@@ -1384,7 +1386,7 @@ async def email_status():
 
 @app.get("/live", response_class=HTMLResponse)
 async def live_page():
-    return render_page("live.html", "Monitoreo en Vivo")
+    return render_page("live.html", "Monitoreo en vivo · vista clásica")
 
 
 @app.post("/live/start")

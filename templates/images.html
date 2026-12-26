@@ -1,94 +1,98 @@
 <!-- @include partials/head.html -->
 <!-- @include partials/header.html -->
 
-    <main class="app-main">
+    <main class="app-main" id="contenido">
         <header class="app-page-header">
-            <h1 class="page-title">Analizar Imágenes</h1>
+            <h1 class="page-title">Analizar imagen</h1>
             <p class="page-subtitle">
-                Soporta JPG, PNG, WEBP. Optimizado para clasificación y detección de objetos de alta precisión.
+                Sube una imagen en JPG, PNG, GIF, BMP o WEBP y ajusta el modelo y la confianza antes de analizarla.
             </p>
         </header>
 
         <div class="bento-grid">
-            <div id="dropzone-zone"
-                class="col-span-12 lg:col-span-8 surface-card surface-card--interactive dropzone-preview p-4 md:p-card-padding flex flex-col items-center justify-center min-h-[280px] md:min-h-[400px] border-dashed border-2 border-white/20 group cursor-pointer">
-                <input type="file" id="image-input" accept="image/*" class="hidden">
-                <div id="dropzone-content" class="flex flex-col items-center gap-4 md:gap-stack-md text-center min-w-0">
-                    <div class="w-16 h-16 md:w-20 md:h-20 rounded-full bg-primary-container/10 flex items-center justify-center group-hover:scale-110 transition-transform duration-500">
-                        <span class="material-symbols-outlined text-primary-container text-4xl md:text-5xl">cloud_upload</span>
-                    </div>
-                    <div class="min-w-0">
-                        <p id="dropzone-text" class="font-headline-md text-lg md:text-headline-md text-on-surface break-words">
-                            HAZ CLIC PARA BUSCAR O ARRASTRA LA IMAGEN AQUÍ
-                        </p>
-                        <p id="file-info" class="font-label-md text-label-md text-on-surface-variant mt-2">Cargando configuración...</p>
-                    </div>
-                </div>
-            </div>
+            <input type="file" id="image-input" accept="image/*" class="hidden">
+            <button type="button" id="dropzone-zone"
+                class="col-span-12 lg:col-span-8 surface-card surface-card--interactive dropzone dropzone-preview p-4 md:p-card-padding flex flex-col items-center justify-center min-h-[280px] md:min-h-[400px] border-dashed border-2 border-white/20 group cursor-pointer"
+                aria-describedby="file-info">
+                <span id="dropzone-content" class="flex flex-col items-center gap-4 md:gap-stack-md text-center min-w-0">
+                    <span class="flex h-16 w-16 md:h-20 md:w-20 items-center justify-center rounded-full bg-primary-container/10 transition-transform duration-200 group-hover:scale-105" aria-hidden="true">
+                        <span class="material-symbols-outlined text-4xl text-primary-container md:text-5xl" aria-hidden="true">cloud_upload</span>
+                    </span>
+                    <span class="block min-w-0">
+                        <span id="dropzone-text" class="block break-words font-headline-md text-lg text-on-surface md:text-headline-md">
+                            Haz clic para buscar o arrastra una imagen aquí
+                        </span>
+                        <span id="file-info" class="mt-2 block font-label-md text-label-md text-on-surface-variant" role="status" aria-live="polite">Cargando configuración…</span>
+                    </span>
+                </span>
+            </button>
 
             <div class="col-span-12 lg:col-span-4 surface-card p-4 md:p-card-padding flex flex-col justify-between">
-                <div class="space-y-4 md:space-y-stack-lg">
-                    <h2 class="font-headline-md text-xl md:text-headline-md text-on-surface">Ajustes de Parámetros</h2>
+                <fieldset class="parameter-group space-y-4 md:space-y-stack-lg">
+                    <legend class="parameter-group__title">Parámetros</legend>
                     <div class="flex flex-col gap-2">
                         <label for="model-select" class="field-label">Modelo de IA</label>
-                        <div class="relative group">
-                            <select id="model-select" class="input-field pr-10">
-                            </select>
-                            <span class="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-on-surface-variant group-focus-within:text-primary transition-colors" aria-hidden="true">expand_more</span>
+                        <select id="model-select" class="input-field select-field" aria-describedby="model-summary"></select>
+                        <div class="model-field__meta">
+                            <p id="model-summary" class="field-hint" role="status" aria-live="polite">Cargando modelos…</p>
+                            <button type="button" class="model-info-trigger" data-model-info-open aria-haspopup="dialog" aria-controls="model-info-dialog" disabled>
+                                <span class="material-symbols-outlined text-sm" aria-hidden="true">info</span>
+                                <span class="model-info-trigger__label">Ver detalles del modelo</span>
+                            </button>
                         </div>
                     </div>
-                    <div class="p-stack-md bg-white/5 rounded-xl border border-white/5 mt-stack-md">
-                        <h3 class="font-label-md text-label-md text-on-surface mb-2">Parámetros de Inferencia</h3>
+                    <div class="rounded-xl border border-white/5 bg-white/5 p-stack-md mt-stack-md">
+                        <h2 class="mb-2 font-label-md text-label-md text-on-surface">Parámetros de inferencia</h2>
                         <div class="space-y-stack-sm">
-                            <div class="flex justify-between items-center">
-                                <label for="confidence-slider" class="field-label field-label--muted">Confidencia</label>
-                                <span id="confidence-value" class="text-label-sm text-primary font-bold">0.45</span>
+                            <div class="flex items-center justify-between gap-3">
+                                <label for="confidence-slider" class="field-label field-label--muted">Confianza</label>
+                                <output id="confidence-value" for="confidence-slider" class="font-mono text-label-sm font-bold text-primary">0.45</output>
                             </div>
                             <div class="relative flex items-center">
                                 <input id="confidence-slider" type="range" min="0.1" max="0.8" step="0.05"
-                                    value="0.45"
-                                    class="w-full h-1.5 bg-white/10 rounded-full appearance-none cursor-pointer accent-primary-container focus:outline-none">
+                                    value="0.45" aria-label="Umbral de confianza"
+                                    class="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/10 accent-primary-container">
                             </div>
                         </div>
                     </div>
-                </div>
-                <button id="analyze-btn" class="btn-primary w-full mt-6 md:mt-8">
-                    <span class="material-symbols-outlined">play_arrow</span>
-                    Iniciar Análisis
+                </fieldset>
+                <button id="analyze-btn" type="button" class="btn-primary mt-6 w-full md:mt-8">
+                    <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>
+                    Iniciar análisis
                 </button>
             </div>
         </div>
 
-        <div id="error-message" class="alert-error hidden"></div>
+        <div id="error-message" class="alert-error hidden" role="alert"></div>
 
-        <section id="results-section" class="hidden space-y-6 md:space-y-stack-lg">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
-                <h2 class="section-title">Resultados del Análisis</h2>
+        <section id="results-section" class="hidden space-y-6 md:space-y-stack-lg" aria-labelledby="results-title">
+            <div class="flex flex-col justify-between gap-3 border-b border-white/10 pb-4 sm:flex-row sm:items-center">
+                <h2 class="section-title" id="results-title">Resultados del análisis</h2>
                 <div class="flex gap-2">
-                    <span id="status-badge" class="px-3 py-1 bg-green-500/10 text-green-400 text-label-sm rounded-full border border-green-500/20 flex items-center gap-1">
-                        <span class="w-2 h-2 bg-green-400 rounded-full animate-pulse"></span>
-                        <span id="status-text">Procesamiento completado</span>
+                    <span id="status-badge" role="status" aria-live="polite" class="flex items-center gap-1 rounded-full border border-green-500/20 bg-green-500/10 px-3 py-1 text-label-sm text-green-400">
+                        <span class="h-2 w-2 rounded-full bg-green-400" aria-hidden="true"></span>
+                        <span id="status-text">Análisis completado</span>
                     </span>
                 </div>
             </div>
 
-            <div class="surface-card p-3 md:p-stack-md flex flex-col gap-3 md:gap-4">
-                <div class="relative w-full rounded-xl overflow-hidden bg-[#0c0e10] flex items-center justify-center min-h-[240px] md:min-h-[520px]">
-                    <div id="detections-overlay" class="absolute inset-0 z-10 pointer-events-none border-[20px] border-transparent"></div>
-                    <div id="result-placeholder" class="flex flex-col items-center justify-center gap-3 p-6 text-center text-on-surface-variant/70 min-h-[240px] md:min-h-[460px]">
+            <div class="surface-card flex flex-col gap-3 p-3 md:gap-4 md:p-stack-md">
+                <div class="relative flex min-h-[240px] w-full items-center justify-center overflow-hidden rounded-xl bg-[#0c0e10] md:min-h-[520px]">
+                    <div id="detections-overlay" class="pointer-events-none absolute inset-0 z-10 border-[20px] border-transparent" aria-hidden="true"></div>
+                    <div id="result-placeholder" class="flex min-h-[240px] flex-col items-center justify-center gap-3 p-6 text-center text-on-surface-variant md:min-h-[460px]">
                         <span class="material-symbols-outlined text-4xl md:text-5xl" aria-hidden="true">image</span>
                         <p id="result-placeholder-text" class="font-body-md text-body-md">La vista previa del análisis aparecerá aquí.</p>
                     </div>
-                    <img id="result-image" class="hidden w-full max-h-[320px] md:max-h-[560px] object-contain"
+                    <img id="result-image" class="hidden max-h-[320px] w-full object-contain md:max-h-[560px]"
                         data-alt="Imagen analizada" alt="Imagen analizada" src="">
                 </div>
-                <div class="flex flex-col sm:flex-row gap-2 md:gap-4 justify-center w-full">
-                    <button id="zoom-btn" class="btn-secondary">
-                        <span class="material-symbols-outlined text-sm">zoom_in</span>
-                        Ampliar Detalle
+                <div class="flex w-full flex-col justify-center gap-2 sm:flex-row md:gap-4">
+                    <button id="zoom-btn" type="button" class="btn-secondary">
+                        <span class="material-symbols-outlined text-sm" aria-hidden="true">zoom_in</span>
+                        Ampliar detalle
                     </button>
-                    <button id="export-json-btn" class="btn-secondary">
-                        <span class="material-symbols-outlined text-sm">download</span>
+                    <button id="export-json-btn" type="button" class="btn-secondary">
+                        <span class="material-symbols-outlined text-sm" aria-hidden="true">download</span>
                         Exportar JSON
                     </button>
                 </div>
@@ -100,8 +104,11 @@
         </section>
     </main>
 
+<!-- @include partials/model-info-modal.html -->
 <!-- @include partials/footer.html -->
 
+    <script src="/static/js/dialog.js"></script>
+    <script src="/static/js/model-info.js"></script>
     <script src="/static/js/images.js"></script>
 </body>
 </html>

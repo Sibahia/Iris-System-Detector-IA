@@ -8,6 +8,7 @@ const {
   expectNoErrors,
   waitForRouteReady,
   expectNoHorizontalOverflow,
+  expectDecorativeIconsHidden,
   takeEvidence,
 } = require('./helpers');
 
@@ -111,7 +112,7 @@ test('flujo imagen: subir, analizar y ver resultado en escritorio y móvil', asy
   await page.locator('#analyze-btn').click();
   await expect(page.locator('#results-section')).toBeVisible();
   await expect(page.locator('#result-image')).toBeVisible();
-  await expect(page.locator('#metrics-grid')).toContainText('Total Detectado');
+  await expect(page.locator('#metrics-grid')).toContainText('Total detectado');
   await expect(page.locator('#class-cards')).toContainText('persons');
   await expect(page.locator('#status-text')).toContainText('Normal');
   await expect(page.locator('#class-cards .class-cards-grid, #class-cards > div')).toHaveCount(
@@ -119,6 +120,7 @@ test('flujo imagen: subir, analizar y ver resultado en escritorio y móvil', asy
   );
 
   await expectNoHorizontalOverflow(page, 'resultado imagen escritorio');
+  await expectDecorativeIconsHidden(page, 'resultado imagen');
   await takeEvidence(page, 'flow-image-desktop.png');
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -160,11 +162,12 @@ test('flujo video: subir, polling de tarea y ver resultado en móvil', async ({
 
   await page.locator('#analyze-btn').click();
   await expect(page.locator('#results')).toBeVisible({ timeout: 15_000 });
-  await expect(page.locator('#metrics')).toContainText('Frames Totales');
+  await expect(page.locator('#metrics')).toContainText('Frames totales');
   await expect(page.locator('#class-cards')).toContainText('persons');
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expectNoHorizontalOverflow(page, 'resultado video móvil 390x844');
+  await expectDecorativeIconsHidden(page, 'resultado video');
   await takeEvidence(page, 'flow-video-mobile.png');
 
   expectNoErrors(errors, 'flujo video');
@@ -202,6 +205,7 @@ test('flujo historial: tabla, modal de cards y modal JSON en móvil', async ({
   await expect(page.locator('#cards-detail-modal')).toBeVisible();
   await expect(page.locator('#cards-detail-content')).toContainText('persons');
   await expect(page.locator('#cards-detail-content .modal-cards-grid')).toBeVisible();
+  await expectDecorativeIconsHidden(page, 'modal cards historial');
   const modalColumns = await page
     .locator('#cards-detail-content .modal-cards-grid')
     .evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length);
@@ -265,11 +269,12 @@ test('flujo live: iniciar, ver estado y detener sin cámara física', async ({
   await waitForRouteReady(page, ROUTE_BY_SLUG['stream-analysis']);
 
   await page.locator('#startMonitoring').click();
-  await expect(page.locator('#startMonitoring')).toContainText('Detener Monitoreo');
+  await expect(page.locator('#startMonitoring')).toContainText(/Detener monitoreo/i);
   await expect(page.locator('#streamCanvas img')).toBeVisible();
   await expect(page.locator('#metric-people')).toHaveText('3', { timeout: 10_000 });
   await expect(page.locator('#class-metrics')).toContainText('person');
   await expect(page.locator('#class-metrics')).toContainText('car');
+  await expectDecorativeIconsHidden(page, 'flujo stream');
 
   await expectNoHorizontalOverflow(page, 'live escritorio');
   await page.setViewportSize({ width: 390, height: 844 });
@@ -277,7 +282,7 @@ test('flujo live: iniciar, ver estado y detener sin cámara física', async ({
   await takeEvidence(page, 'flow-live-mobile.png');
 
   await page.locator('#startMonitoring').click();
-  await expect(page.locator('#startMonitoring')).toContainText('Iniciar Monitoreo');
+  await expect(page.locator('#startMonitoring')).toContainText(/Iniciar monitoreo/i);
 
   expectNoErrors(errors, 'flujo live');
 });
@@ -367,7 +372,7 @@ test('flujo live: error de apertura de cámara se muestra al usuario', async ({
   await expect(page.locator('#stream-error-message')).toContainText(
     'No se pudo abrir la cámara'
   );
-  await expect(page.locator('#startMonitoring')).toContainText('Iniciar Monitoreo');
+  await expect(page.locator('#startMonitoring')).toContainText(/Iniciar monitoreo/i);
   await expect(page.locator('#startMonitoring')).toBeEnabled();
   expect(errors.page).toEqual([]);
 });

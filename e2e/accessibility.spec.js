@@ -107,7 +107,43 @@ test.describe('Accesibilidad básica', () => {
             }
           }
         }
-        return { missingNames, smallTargets };
+
+        const headings = Array.from(
+          document.querySelectorAll('h1, h2, h3, h4, h5, h6')
+        )
+          .map((heading) => ({
+            level: Number(heading.tagName.slice(1)),
+            text: (heading.textContent || '').trim().slice(0, 50),
+          }))
+          .filter((heading) => heading.text);
+        const h1Count = headings.filter((heading) => heading.level === 1).length;
+        const headingSkips = [];
+        let previousLevel = 0;
+        headings.forEach((heading) => {
+          if (previousLevel && heading.level > previousLevel + 1) {
+            headingSkips.push({ from: previousLevel, to: heading.level, text: heading.text });
+          }
+          previousLevel = heading.level;
+        });
+
+        const iconsMissingAriaHidden = Array.from(
+          document.querySelectorAll('.material-symbols-outlined')
+        )
+          .filter((icon) => icon.getAttribute('aria-hidden') !== 'true')
+          .map((icon) => (icon.textContent || '').trim());
+
+        const legacyDialogs = Array.from(
+          document.querySelectorAll('[role="dialog"]:not(dialog)')
+        ).length;
+
+        return {
+          missingNames,
+          smallTargets,
+          h1Count,
+          headingSkips,
+          iconsMissingAriaHidden,
+          legacyDialogs,
+        };
       }, { minTouch: MIN_TOUCH_TARGET });
 
       expect(
@@ -118,6 +154,19 @@ test.describe('Accesibilidad básica', () => {
         result.smallTargets,
         `${route.path}: objetivos táctiles < ${MIN_TOUCH_TARGET}px: ${JSON.stringify(result.smallTargets)}`
       ).toEqual([]);
+      expect(result.h1Count, `${route.path}: debe haber un único h1`).toBe(1);
+      expect(
+        result.headingSkips,
+        `${route.path}: jerarquía de encabezados con saltos: ${JSON.stringify(result.headingSkips)}`
+      ).toEqual([]);
+      expect(
+        result.iconsMissingAriaHidden,
+        `${route.path}: iconos decorativos sin aria-hidden: ${JSON.stringify(result.iconsMissingAriaHidden)}`
+      ).toEqual([]);
+      expect(
+        result.legacyDialogs,
+        `${route.path}: quedan modales sin <dialog> nativo`
+      ).toBe(0);
 
       await page.keyboard.press('Tab');
       const focused = await page.evaluate(
@@ -128,4 +177,36 @@ test.describe('Accesibilidad básica', () => {
       expectNoErrors(errors, `a11y ${route.path}`);
     });
   }
+
+  test('las zonas de carga de imagen y video son controles enfocables', async ({
+    page,
+  }) => {
+    for (const [routePath, selector] of [
+      ['/image-analysis', '#dropzone-zone'],
+      ['/video-analysis', '#video-dropzone'],
+    ]) {
+      await page.goto(routePath, { waitUntil: 'load' });
+      const zone = page.locator(selector);
+      await expect(zone).toBeVisible();
+      expect(await zone.evaluate((el) => el.tagName)).toBe('BUTTON');
+      await zone.focus();
+      await expect(zone).toBeFocused();
+    }
+  });
+
+  test('las tablas de historial y logs tienen caption y encabezados con scope', async ({
+    page,
+  }) => {
+    for (const routePath of ['/logs', '/terminal-logs']) {
+      await page.goto(routePath, { waitUntil: 'load' });
+      const table = page.locator('main table').first();
+      await expect(table.locator('caption')).toHaveCount(1);
+      const headers = table.locator('thead th');
+      const count = await headers.count();
+      expect(count).toBeGreaterThan(0);
+      for (let index = 0; index < count; index += 1) {
+        expect(await headers.nth(index).getAttribute('scope')).toBe('col');
+      }
+    }
+  });
 });

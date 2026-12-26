@@ -58,7 +58,7 @@ test.describe('Consistencia visual entre vistas', () => {
       expect(tokens.legacyStylesheet, `${route.path}: no debe cargar style.css legado`).toBe(false);
       expect(tokens.bodyBackground).toBe('rgb(17, 20, 21)');
       expect(tokens.bodyColor).toBe('rgb(226, 226, 228)');
-      expect(tokens.titleFontSize).toBe('64px');
+      expect(tokens.titleFontSize).toBe(route.path === '/' ? '64px' : '48px');
       expect(tokens.titleColor).toBe('rgb(226, 226, 228)');
       expect(tokens.subtitleColor).toBe('rgb(221, 193, 174)');
       expect(tokens.cardRadius).toBe('16px');

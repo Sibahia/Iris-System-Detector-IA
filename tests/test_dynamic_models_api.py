@@ -34,6 +34,63 @@ def test_models_endpoint_discovers_new_models_without_restart(
     assert second["details"]["nuevo.pt"]["classes"] == ["person", "gun"]
 
 
+def test_models_endpoint_includes_model_info_for_curated_and_dynamic_models(
+    client, tmp_path, make_openvino_export, monkeypatch
+):
+    import json
+
+    monkeypatch.setattr(app_module, "MODELS_DIR", str(tmp_path))
+    make_openvino_export(tmp_path, "best", names={0: "weapon", 1: "person"})
+    make_openvino_export(
+        tmp_path,
+        "nuevo",
+        names={0: "person", 1: "gun", 2: "chair"},
+    )
+
+    payload = client.get("/models").json()
+
+    assert payload["models"] == ["best.pt", "nuevo.pt"]
+    best = payload["details"]["best.pt"]
+    nuevo = payload["details"]["nuevo.pt"]
+
+    # Las claves existentes se conservan intactas.
+    assert best["state"] == "ready"
+    assert best["classes"] == ["weapon", "person"]
+    assert best["error"] is None
+
+    assert best["info"]["display_name"] == "Detección general"
+    assert best["info"]["model"] == "best.pt"
+    assert any(group["label"] == "Armas" for group in best["info"]["groups"])
+
+    assert nuevo["info"]["display_name"]
+    assert nuevo["info"]["model"] == "nuevo.pt"
+    assert any(group["label"] == "Personas" for group in nuevo["info"]["groups"])
+    assert any(group["label"] == "Otros" for group in nuevo["info"]["groups"])
+
+    serialized = json.dumps(payload, ensure_ascii=False)
+    assert str(tmp_path) not in serialized
+    assert "/content/" not in serialized
+
+
+def test_models_endpoint_info_does_not_break_pending_or_invalid_entries(
+    client, tmp_path, make_openvino_export, monkeypatch
+):
+    monkeypatch.setattr(app_module, "MODELS_DIR", str(tmp_path))
+    make_openvino_export(tmp_path, "best")
+    (tmp_path / "demo.pt").write_bytes(b"pt pendiente")
+    broken = tmp_path / "roto_openvino_model"
+    broken.mkdir()
+    (broken / "roto.xml").write_text("<net/>", encoding="utf-8")
+
+    payload = client.get("/models").json()
+
+    assert payload["details"]["best.pt"]["info"]["groups"]
+    assert "info" in payload["details"]["demo.pt"]
+    assert "info" in payload["details"]["roto.pt"]
+    assert payload["details"]["demo.pt"]["info"]["native_classes"] == []
+    assert payload["details"]["roto.pt"]["info"]["native_classes"] == []
+
+
 def test_models_endpoint_reports_pending_and_invalid(
     client, tmp_path, make_openvino_export, monkeypatch
 ):
