@@ -58,6 +58,20 @@ Pagina principal con acceso rapido a todas las funcionalidades.
 ### Contribuidores (`/contributors`)
 
 - Origen del fork, repositorios original y actual, y licencia Apache 2.0
+- Cada tarjeta de repositorio es un enlace completo y accesible con foco visible.
+
+---
+
+## Botones y estados de carga
+
+- Todos los botones comparten estilo y geometría: acción principal naranja, acciones secundarias con borde, acciones compactas de icono y acciones destructivas en rojo; en móvil mantienen un área táctil mínima.
+- Al iniciar un análisis o una conexión, el botón muestra un indicador de carga y queda deshabilitado para evitar envíos dobles; se restaura al terminar, tanto si hay éxito como error.
+- En Historial, las acciones de cada fila son botones de icono: Ver JSON (icono en lugar de `{ }`), Ver clases y Eliminar; “Cerrar” y “Filtrar” son acciones secundarias.
+- En el detalle de clases de Historial, el selector Agrupado/Individual indica la vista activa y se anuncia como grupo accesible.
+- **Copiar JSON** y **Copiar todo** quedan deshabilitados mientras se carga el contenido o si hay error; al copiar muestran “Copiado” brevemente y lo anuncian a lectores de pantalla. Si el portapapeles no está disponible o falla, muestran “No se pudo copiar al portapapeles.” de forma visible y accesible, sin bloquear la página, y el botón vuelve a quedar disponible.
+- En Live clásico, al iniciar el monitoreo el foco pasa al botón **Detener**; al detenerlo vuelve a **Iniciar**, y si el inicio falla regresa a **Iniciar**; la interfaz no mueve el foco si la acción no se lanzó desde el botón.
+- En Historial y Logs del sistema, el mensaje de estado vacío se muestra fuera de la tabla con scroll horizontal y es legible en móvil (390 px) sin desbordamiento; cuando hay datos o error se conserva la tabla. En Logs del sistema, el estado vacío permanece estable durante la actualización automática (no parpadea al refrescar).
+- Con teclado, el elemento enfocado muestra un anillo naranja visible; las zonas de carga (dropzone) permiten seleccionar el archivo con clic o arrastrarlo.
 
 ---
 

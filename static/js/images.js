@@ -346,16 +346,27 @@
     if (el) el.classList.add('hidden');
   }
 
+  let analyzeIdleHtml = null;
+
   function showLoading(active) {
     const btn = document.getElementById('analyze-btn');
     if (!btn) return;
     if (active) {
+      if (analyzeIdleHtml === null) analyzeIdleHtml = btn.innerHTML;
+      const ancho = btn.offsetWidth;
+      if (ancho > 0) btn.style.minWidth = ancho + 'px';
       btn.disabled = true;
+      btn.setAttribute('aria-busy', 'true');
       btn.innerHTML = '<span class="spinner" aria-hidden="true"></span> Procesando…';
-    } else {
-      btn.disabled = false;
-      btn.innerHTML = window.IrisIcons.html('play-bold') + ' Iniciar análisis';
+      return;
     }
+    btn.innerHTML = analyzeIdleHtml !== null
+      ? analyzeIdleHtml
+      : window.IrisIcons.html('play-bold') + ' Iniciar análisis';
+    analyzeIdleHtml = null;
+    btn.disabled = false;
+    btn.removeAttribute('aria-busy');
+    btn.style.minWidth = '';
   }
 
   async function init() {

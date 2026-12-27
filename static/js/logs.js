@@ -35,9 +35,17 @@
     }
   }
 
+  function setHistoryEmpty(empty) {
+    const scroller = document.getElementById('history-table-scroll');
+    const emptyEl = document.getElementById('history-empty');
+    if (scroller) scroller.classList.toggle('hidden', empty);
+    if (emptyEl) emptyEl.classList.toggle('hidden', !empty);
+  }
+
   async function loadHistory() {
     const tbody = document.getElementById('history-body');
     if (!tbody) return;
+    setHistoryEmpty(false);
     tbody.innerHTML = '<tr><td colspan="9" class="px-6 py-10 text-center text-on-surface-variant">Cargando historial…</td></tr>';
 
     const filename = document.getElementById('search-filename')?.value || '';
@@ -60,6 +68,7 @@
       currentPage = 1;
       renderPage();
     } catch (error) {
+      setHistoryEmpty(false);
       tbody.innerHTML = '<tr><td colspan="9" class="px-6 py-10 text-center text-error">No se pudo cargar el historial. Intenta de nuevo.</td></tr>';
     }
   }
@@ -76,8 +85,9 @@
     const end = start + ITEMS_PER_PAGE;
     const pageItems = allItems.slice(start, end);
 
-    if (!allItems || allItems.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="9" class="px-6 py-10 text-center text-on-surface-variant">No se encontraron registros con estos filtros.</td></tr>';
+    const isEmpty = !allItems || allItems.length === 0;
+    if (isEmpty) {
+      tbody.innerHTML = '';
     } else {
       tbody.innerHTML = pageItems.map(function (item) {
         const riskLevel = item.risk_level || 'normal';
@@ -123,14 +133,14 @@
             window.IrisIcons.html('play-bold', 16) + ' Reproducir</button>';
         } else if (type === 'image') {
           actionHtml += '<button type="button" data-action="view" data-id="' + escapeHtml(item.id) + '" data-type="image" class="btn-primary btn-sm" aria-label="Ver ' + safeFilename + '">' +
-            '<span class="material-symbols-outlined text-sm" aria-hidden="true">visibility</span> Ver</button>';
+            '<span class="material-symbols-outlined" aria-hidden="true">visibility</span> Ver</button>';
         }
-        actionHtml += '<button type="button" data-action="json" data-id="' + escapeHtml(item.id) + '" data-type="' + escapeHtml(type) + '" title="Ver JSON" aria-label="Ver JSON de ' + safeFilename + '" aria-haspopup="dialog" class="btn-secondary btn-sm">' +
-          '<span class="material-symbols-outlined text-sm leading-none" aria-hidden="true">data_object</span></button>' +
-          '<button type="button" data-action="cards" data-id="' + escapeHtml(item.id) + '" data-type="' + escapeHtml(type) + '" title="Ver Cards" aria-label="Ver clases de ' + safeFilename + '" aria-haspopup="dialog" class="btn-secondary btn-sm">' +
-          '<span class="material-symbols-outlined text-sm leading-none" aria-hidden="true">dashboard</span></button>' +
-          '<button type="button" data-action="delete" data-id="' + escapeHtml(item.id) + '" data-type="' + escapeHtml(type) + '" title="Eliminar" aria-label="Eliminar ' + safeFilename + '" class="flex items-center justify-center rounded-lg bg-error-container/20 px-3 py-2 text-error transition-colors hover:bg-error-container">' +
-          '<span class="material-symbols-outlined text-sm leading-none" aria-hidden="true">delete</span></button>';
+        actionHtml += '<button type="button" data-action="json" data-id="' + escapeHtml(item.id) + '" data-type="' + escapeHtml(type) + '" title="Ver JSON" aria-label="Ver JSON de ' + safeFilename + '" aria-haspopup="dialog" class="btn-secondary btn-sm btn-icon">' +
+          '<span class="material-symbols-outlined" aria-hidden="true">data_object</span></button>' +
+          '<button type="button" data-action="cards" data-id="' + escapeHtml(item.id) + '" data-type="' + escapeHtml(type) + '" title="Ver clases" aria-label="Ver clases de ' + safeFilename + '" aria-haspopup="dialog" class="btn-secondary btn-sm btn-icon">' +
+          '<span class="material-symbols-outlined" aria-hidden="true">dashboard</span></button>' +
+          '<button type="button" data-action="delete" data-id="' + escapeHtml(item.id) + '" data-type="' + escapeHtml(type) + '" title="Eliminar" aria-label="Eliminar ' + safeFilename + '" class="btn-danger-soft btn-sm btn-icon">' +
+          '<span class="material-symbols-outlined" aria-hidden="true">delete</span></button>';
 
         return '<tr class="' + rowClass + '">' +
           '<td class="px-6 py-4 font-body-md text-body-md text-on-surface-variant">#' + escapeHtml(item.id) + '</td>' +
@@ -148,6 +158,7 @@
         '</tr>';
       }).join('');
     }
+    setHistoryEmpty(isEmpty);
 
     const infoEl = document.getElementById('pagination-info');
     const indicatorEl = document.getElementById('page-indicator');
@@ -222,14 +233,77 @@
       .replace(/:(\s*)(null)/g, ':<span class="json-null">$2</span>');
   }
 
+  const COPY_ERROR_MESSAGE = 'No se pudo copiar al portapapeles.';
+
+  function writeClipboard(text) {
+    if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+      return Promise.reject(new Error('Portapapeles no disponible'));
+    }
+    try {
+      return Promise.resolve(navigator.clipboard.writeText(text));
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  }
+
+  function setCopyStatusIdle(statusEl) {
+    if (!statusEl) return;
+    statusEl.textContent = '';
+    statusEl.classList.add('sr-only');
+    statusEl.classList.remove('text-sm', 'text-error');
+  }
+
+  function resetCopyFeedback(btn, statusEl) {
+    if (btn) {
+      clearTimeout(btn._copyTimer);
+      btn._copyTimer = null;
+      if (btn.dataset.originalHtml) btn.innerHTML = btn.dataset.originalHtml;
+    }
+    setCopyStatusIdle(statusEl);
+  }
+
+  function showCopyFeedback(btn, statusEl) {
+    if (!btn) return;
+    if (!btn.dataset.originalHtml) btn.dataset.originalHtml = btn.innerHTML;
+    clearTimeout(btn._copyTimer);
+    btn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">check</span> Copiado';
+    if (statusEl) {
+      statusEl.textContent = 'Copiado';
+      statusEl.classList.add('sr-only');
+      statusEl.classList.remove('text-sm', 'text-error');
+    }
+    btn._copyTimer = setTimeout(function () {
+      btn.innerHTML = btn.dataset.originalHtml;
+      setCopyStatusIdle(statusEl);
+      btn._copyTimer = null;
+    }, 2000);
+  }
+
+  function showCopyError(btn, statusEl) {
+    if (btn) {
+      clearTimeout(btn._copyTimer);
+      btn._copyTimer = null;
+      if (btn.dataset.originalHtml) btn.innerHTML = btn.dataset.originalHtml;
+    }
+    if (statusEl) {
+      statusEl.textContent = COPY_ERROR_MESSAGE;
+      statusEl.classList.remove('sr-only');
+      statusEl.classList.add('text-sm', 'text-error');
+    }
+  }
+
   async function viewRecordJSON(id, type, opener) {
     const modal = document.getElementById('json-detail-modal');
     const content = document.getElementById('json-detail-content');
     const title = document.getElementById('json-detail-title');
+    const copyBtn = document.getElementById('copy-json-detail-btn');
+    const copyStatus = document.getElementById('copy-json-detail-status');
     if (!modal || !content || !title) return;
 
     title.textContent = 'JSON del registro #' + id + ' (' + type + ')';
     content.innerHTML = '<div class="modal-loading">Cargando…</div>';
+    resetCopyFeedback(copyBtn, copyStatus);
+    if (copyBtn) copyBtn.disabled = true;
     openDialog(modal, opener);
 
     try {
@@ -238,8 +312,10 @@
       const data = await response.json();
       const formatted = JSON.stringify(data, null, 2);
       content.innerHTML = '<pre class="modal-code"><code class="font-mono">' + syntaxHighlight(formatted) + '</code></pre>';
+      if (copyBtn) copyBtn.disabled = false;
     } catch (error) {
       content.innerHTML = '<p class="modal-error">No se pudo cargar el detalle. Intenta de nuevo.</p>';
+      if (copyBtn) copyBtn.disabled = true;
     }
   }
 
@@ -249,15 +325,14 @@
 
   function copyJsonDetail() {
     const code = document.querySelector('#json-detail-content code');
-    if (!code) return;
     const btn = document.getElementById('copy-json-detail-btn');
-    navigator.clipboard.writeText(code.textContent).then(function () {
-      if (!btn) return;
-      const original = btn.innerHTML;
-      btn.innerHTML = '<span class="material-symbols-outlined text-sm" aria-hidden="true">check</span> Copiado';
-      setTimeout(function () { btn.innerHTML = original; }, 2000);
+    const statusEl = document.getElementById('copy-json-detail-status');
+    const text = code ? code.textContent : '';
+    if (!btn || btn.disabled || !text) return;
+    writeClipboard(text).then(function () {
+      showCopyFeedback(btn, statusEl);
     }).catch(function () {
-      alert('No se pudo copiar al portapapeles.');
+      showCopyError(btn, statusEl);
     });
   }
 
@@ -362,6 +437,7 @@
       toggle.classList.remove('hidden');
       toggle.classList.add('flex');
     }
+    syncViewToggle();
     content.innerHTML = '<div class="modal-loading">Cargando…</div>';
     openDialog(modal, opener);
 
@@ -390,20 +466,16 @@
     }
   }
 
-  function setCardsView(mode) {
-    currentViewMode = mode;
+  function syncViewToggle() {
     const groupedBtn = document.getElementById('view-grouped-btn');
     const individualBtn = document.getElementById('view-individual-btn');
-    if (groupedBtn) {
-      groupedBtn.classList.toggle('btn-primary', mode === 'grouped');
-      groupedBtn.classList.toggle('btn-secondary', mode !== 'grouped');
-      groupedBtn.setAttribute('aria-pressed', String(mode === 'grouped'));
-    }
-    if (individualBtn) {
-      individualBtn.classList.toggle('btn-primary', mode === 'individual');
-      individualBtn.classList.toggle('btn-secondary', mode !== 'individual');
-      individualBtn.setAttribute('aria-pressed', String(mode === 'individual'));
-    }
+    if (groupedBtn) groupedBtn.setAttribute('aria-pressed', String(currentViewMode === 'grouped'));
+    if (individualBtn) individualBtn.setAttribute('aria-pressed', String(currentViewMode === 'individual'));
+  }
+
+  function setCardsView(mode) {
+    currentViewMode = mode === 'individual' ? 'individual' : 'grouped';
+    syncViewToggle();
     renderCurrentView();
   }
 
@@ -430,6 +502,7 @@
   function init() {
     loadHistory();
     initLiveSearch();
+    syncViewToggle();
 
     const typeSelect = document.getElementById('filter-type');
     if (typeSelect) typeSelect.addEventListener('change', loadHistory);

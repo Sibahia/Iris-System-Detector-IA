@@ -108,6 +108,8 @@ test('flujo imagen: subir, analizar y ver resultado en escritorio y móvil', asy
   });
   await expect(page.locator('#dropzone-text')).toContainText('prueba.png');
   await expect(page.locator('#dropzone-zone')).toHaveClass(/has-image/);
+  await expect(page.locator('#analyze-btn')).toHaveClass(/btn-primary/);
+  await expect(page.locator('#analyze-btn')).toContainText('Iniciar análisis');
 
   await page.locator('#analyze-btn').click();
   await expect(page.locator('#results-section')).toBeVisible();
@@ -118,6 +120,9 @@ test('flujo imagen: subir, analizar y ver resultado en escritorio y móvil', asy
   await expect(page.locator('#class-cards .class-cards-grid, #class-cards > div')).toHaveCount(
     3
   );
+  await expect(page.locator('#analyze-btn')).toBeEnabled();
+  await expect(page.locator('#analyze-btn')).not.toHaveAttribute('aria-busy', 'true');
+  await expect(page.locator('#analyze-btn')).toContainText('Iniciar análisis');
 
   await expectNoHorizontalOverflow(page, 'resultado imagen escritorio');
   await expectDecorativeIconsHidden(page, 'resultado imagen');
@@ -202,17 +207,58 @@ test('flujo historial: tabla, modal de cards y modal JSON en móvil', async ({
   await expect(
     page.locator('#history-body [aria-label^="Reproducir"] svg.icon use')
   ).toHaveAttribute('href', '#icon-play-bold');
+  await expect(
+    page.locator('#history-body [aria-label^="Reproducir"]').first()
+  ).toHaveClass(/btn-primary btn-sm/);
+  await expect(
+    page.locator('#history-body [aria-label="Ver imagen_prueba.png"]')
+  ).toHaveClass(/btn-primary btn-sm/);
+  await expect(
+    page.locator('#history-body [title="Ver JSON"]').first()
+  ).toHaveClass(/btn-secondary btn-sm btn-icon/);
+  await expect(
+    page.locator('#history-body [title="Ver clases"]').first()
+  ).toHaveClass(/btn-secondary btn-sm btn-icon/);
+  await expect(
+    page.locator('#history-body [title="Ver clases"]').first()
+  ).toHaveAttribute('aria-label', 'Ver clases de video_prueba.mp4');
+  await expect(
+    page.locator('#history-body [title="Eliminar"]').first()
+  ).toHaveClass(/btn-danger-soft btn-sm btn-icon/);
   await expectNoHorizontalOverflow(page, 'historial móvil');
 
-  await page.locator('#history-body [title="Ver Cards"]').first().click();
+  await page.locator('#history-body [title="Ver clases"]').first().click();
   await expect(page.locator('#cards-detail-modal')).toBeVisible();
   await expect(page.locator('#cards-detail-content')).toContainText('persons');
   await expect(page.locator('#cards-detail-content .modal-cards-grid')).toBeVisible();
+  const toggle = page.locator('#cards-view-toggle');
+  const groupedBtn = page.locator('#view-grouped-btn');
+  const individualBtn = page.locator('#view-individual-btn');
+  await expect(toggle).toHaveAttribute('role', 'group');
+  await expect(toggle).toHaveAttribute('aria-label', 'Vista de clases');
+  await expect(toggle).toHaveAttribute('aria-controls', 'cards-detail-content');
+  await expect(groupedBtn).toHaveAttribute('aria-pressed', 'true');
+  await expect(individualBtn).toHaveAttribute('aria-pressed', 'false');
+  await expect(groupedBtn).toHaveClass(/btn-secondary btn-sm btn-toggle/);
+  await expect(individualBtn).toHaveClass(/btn-secondary btn-sm btn-toggle/);
   await expectDecorativeIconsHidden(page, 'modal cards historial');
   const modalColumns = await page
     .locator('#cards-detail-content .modal-cards-grid')
     .evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length);
   expect(modalColumns).toBe(1);
+
+  // El toggle cambia aria-pressed sin intercambiar clases btn-primary/btn-secondary.
+  await individualBtn.click();
+  await expect(groupedBtn).toHaveAttribute('aria-pressed', 'false');
+  await expect(individualBtn).toHaveAttribute('aria-pressed', 'true');
+  await expect(groupedBtn).toHaveClass(/btn-secondary btn-sm btn-toggle/);
+  await expect(individualBtn).toHaveClass(/btn-secondary btn-sm btn-toggle/);
+  await expect(groupedBtn).not.toHaveClass(/btn-primary/);
+  await expect(individualBtn).not.toHaveClass(/btn-primary/);
+  await expect(page.locator('#cards-detail-content')).toContainText('knife');
+  await expect(
+    page.locator('#cards-detail-content .modal-cards-grid > *')
+  ).toHaveCount(3);
   await expectNoHorizontalOverflow(page, 'modal cards móvil');
   await takeEvidence(page, 'flow-history-cards-modal-mobile.png');
 
@@ -273,6 +319,8 @@ test('flujo live: iniciar, ver estado y detener sin cámara física', async ({
 
   await page.locator('#startMonitoring').click();
   await expect(page.locator('#startMonitoring')).toContainText(/Detener monitoreo/i);
+  await expect(page.locator('#startMonitoring')).toHaveClass(/btn-danger/);
+  await expect(page.locator('#startMonitoring')).not.toHaveAttribute('aria-busy', 'true');
   await expect(page.locator('#startMonitoring svg.icon use')).toHaveAttribute(
     'href',
     '#icon-stop-bold'
@@ -290,6 +338,7 @@ test('flujo live: iniciar, ver estado y detener sin cámara física', async ({
 
   await page.locator('#startMonitoring').click();
   await expect(page.locator('#startMonitoring')).toContainText(/Iniciar monitoreo/i);
+  await expect(page.locator('#startMonitoring')).toHaveClass(/btn-primary/);
   await expect(page.locator('#startMonitoring svg.icon use')).toHaveAttribute(
     'href',
     '#icon-play-bold'

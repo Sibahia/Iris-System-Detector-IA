@@ -9,6 +9,7 @@ const {
   expectDecorativeIconsHidden,
   takeEvidence,
 } = require('./helpers');
+const { BUTTON_COLORS, BUTTON_METRICS } = require('./fixtures');
 
 const ROUTE_BY_SLUG = Object.fromEntries(ROUTES.map((r) => [r.slug, r]));
 
@@ -204,6 +205,118 @@ test('modal de modelo funciona con un modelo nuevo descubierto en caliente', asy
   await expect(dialog).toBeHidden();
 
   expectNoErrors(errors, 'modal de modelo dinámico');
+});
+
+test('modal de modelo: disparador 36px, cierre 44/36, iconos con aria-hidden y Cerrar secundario', async ({
+  page,
+}) => {
+  const errors = attachErrorCollectors(page);
+
+  for (const viewport of [
+    {
+      name: 'escritorio',
+      width: 1440,
+      height: 900,
+      close: BUTTON_METRICS.modalClose.size.desktop,
+      radius: BUTTON_METRICS.modalClose.radius.desktop,
+      icon: BUTTON_METRICS.modalClose.icon.desktop,
+    },
+    {
+      name: 'móvil',
+      width: 390,
+      height: 844,
+      close: BUTTON_METRICS.modalClose.size.mobile,
+      radius: BUTTON_METRICS.modalClose.radius.mobile,
+      icon: BUTTON_METRICS.modalClose.icon.mobile,
+    },
+  ]) {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.goto('/image-analysis', { waitUntil: 'load' });
+    await waitForRouteReady(page, ROUTE_BY_SLUG['image-analysis']);
+    await waitForModels(page);
+
+    const trigger = page.locator('[data-model-info-open]');
+    const triggerBox = await trigger.evaluate((el) => {
+      const style = getComputedStyle(el);
+      const rect = el.getBoundingClientRect();
+      const icon = el.querySelector('.material-symbols-outlined');
+      return {
+        height: Math.round(rect.height),
+        radius: style.borderTopLeftRadius,
+        background: style.backgroundColor,
+        color: style.color,
+        iconHidden: icon ? icon.getAttribute('aria-hidden') : null,
+        iconFontSize: icon ? getComputedStyle(icon).fontSize : null,
+      };
+    });
+    expect(triggerBox, `${viewport.name}: disparador ghost`).toEqual({
+      height: BUTTON_METRICS.modelTrigger.height,
+      radius: `${BUTTON_METRICS.modelTrigger.radius}px`,
+      background: BUTTON_COLORS.transparent,
+      color: BUTTON_COLORS.primary,
+      iconHidden: 'true',
+      iconFontSize: `${BUTTON_METRICS.modelTrigger.icon}px`,
+    });
+
+    await trigger.click();
+    const dialog = page.locator('#model-info-dialog');
+    await expect(dialog).toBeVisible();
+    expect(await dialog.evaluate((el) => el.tagName), 'diálogo nativo').toBe('DIALOG');
+    expect(await dialog.evaluate((el) => el.open), 'dialog.open').toBe(true);
+
+    const close = dialog.locator('.modal-close');
+    const closeBox = await close.evaluate((el) => {
+      const style = getComputedStyle(el);
+      const rect = el.getBoundingClientRect();
+      const icon = el.querySelector('.material-symbols-outlined');
+      return {
+        width: Math.round(rect.width),
+        height: Math.round(rect.height),
+        radius: style.borderTopLeftRadius,
+        background: style.backgroundColor,
+        iconHidden: icon ? icon.getAttribute('aria-hidden') : null,
+        iconFontSize: icon ? getComputedStyle(icon).fontSize : null,
+      };
+    });
+    expect(closeBox, `${viewport.name}: cierre ${viewport.close}×${viewport.close}`).toEqual({
+      width: viewport.close,
+      height: viewport.close,
+      radius: `${viewport.radius}px`,
+      background: BUTTON_COLORS.transparent,
+      iconHidden: 'true',
+      iconFontSize: `${viewport.icon}px`,
+    });
+    await expect(close).toHaveAttribute('aria-label', 'Cerrar detalles del modelo');
+
+    const footerClose = dialog
+      .locator('.modal-dialog__footer button')
+      .filter({ hasText: 'Cerrar' });
+    await expect(footerClose).toHaveCount(1);
+    await expect(footerClose).toHaveClass(/btn-secondary btn-sm/);
+    await expect(footerClose).not.toHaveClass(/btn-primary/);
+    const footerStyle = await footerClose.evaluate((el) => {
+      const style = getComputedStyle(el);
+      const rect = el.getBoundingClientRect();
+      return {
+        height: Math.round(rect.height),
+        radius: style.borderTopLeftRadius,
+        background: style.backgroundColor,
+        border: style.borderTopColor,
+      };
+    });
+    expect(footerStyle, `${viewport.name}: Cerrar secundario`).toEqual({
+      height: BUTTON_METRICS.height.small,
+      radius: `${BUTTON_METRICS.radius.small}px`,
+      background: BUTTON_COLORS.secondaryBg,
+      border: BUTTON_COLORS.secondaryBorder,
+    });
+
+    await footerClose.click();
+    await expect(dialog).toBeHidden();
+    await expect(trigger).toBeFocused();
+  }
+
+  expectNoErrors(errors, 'geometría y semántica del modal de modelo');
 });
 
 test('el selector y el modal degradan con mensaje claro si /models falla', async ({

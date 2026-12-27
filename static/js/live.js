@@ -3,6 +3,9 @@
 
   let isStreaming = false;
   let statusInterval = null;
+  let startIdleHtml = null;
+  let stopIdleHtml = null;
+  let stopInFlight = false;
 
   function showLiveError(message) {
     const el = document.getElementById('live-error-message');
@@ -61,10 +64,10 @@
     const placeholder = document.getElementById('placeholder');
     const img = document.getElementById('stream-img');
     if (!sourceType || !threshold || !btn || !stopBtn || !placeholder || !img) return;
-
-    const originalText = btn.innerHTML;
-    btn.innerHTML = 'Conectando…';
-    btn.disabled = true;
+    if (btn.disabled || stopInFlight) return;
+    const startedFromButton = document.activeElement === btn;
+    let started = false;
+    if (startIdleHtml === null) startIdleHtml = btn.innerHTML;
 
     let source;
     if (sourceType.value === 'webcam') {
@@ -73,11 +76,15 @@
       source = document.getElementById('streamUrl').value;
       if (!source) {
         showLiveError('Ingresa la URL del stream.');
-        btn.innerHTML = originalText;
-        btn.disabled = false;
         return;
       }
     }
+
+    const ancho = btn.offsetWidth;
+    if (ancho > 0) btn.style.minWidth = ancho + 'px';
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+    btn.innerHTML = '<span class="spinner" aria-hidden="true"></span> Conectando…';
 
     try {
       const response = await fetch('/live/start', {
@@ -93,9 +100,11 @@
       const data = await response.json();
 
       if (data.success) {
+        started = true;
         isStreaming = true;
         btn.classList.add('hidden');
         stopBtn.classList.remove('hidden');
+        if (startedFromButton) stopBtn.focus();
         placeholder.classList.add('hidden');
 
         img.classList.add('hidden');
@@ -117,13 +126,34 @@
       }
     } catch (error) {
       showLiveError('Error de conexión: ' + error.message);
+    } finally {
+      btn.innerHTML = startIdleHtml || (window.IrisIcons.html('play-bold') + ' Iniciar monitoreo');
+      btn.disabled = false;
+      btn.removeAttribute('aria-busy');
+      btn.style.minWidth = '';
+      if (!started && startedFromButton && document.activeElement !== btn) {
+        btn.focus();
+      }
     }
-
-    btn.innerHTML = originalText;
-    btn.disabled = false;
   }
 
   async function stopStream() {
+    const startBtn = document.getElementById('startBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const placeholder = document.getElementById('placeholder');
+    if (stopInFlight) return;
+    const startedFromStop = Boolean(stopBtn && document.activeElement === stopBtn);
+    stopInFlight = true;
+
+    if (stopBtn) {
+      if (stopIdleHtml === null) stopIdleHtml = stopBtn.innerHTML;
+      const ancho = stopBtn.offsetWidth;
+      if (ancho > 0) stopBtn.style.minWidth = ancho + 'px';
+      stopBtn.disabled = true;
+      stopBtn.setAttribute('aria-busy', 'true');
+      stopBtn.innerHTML = '<span class="spinner" aria-hidden="true"></span> Desconectando…';
+    }
+
     try {
       await fetch('/live/stop', {
         method: 'POST',
@@ -132,29 +162,38 @@
       });
     } catch (error) {
       /* el stream local se detiene igualmente */
-    }
+    } finally {
+      stopInFlight = false;
+      if (stopBtn) {
+        stopBtn.innerHTML = stopIdleHtml || (window.IrisIcons.html('stop-bold') + ' Detener transmisión');
+        stopBtn.disabled = false;
+        stopBtn.removeAttribute('aria-busy');
+        stopBtn.style.minWidth = '';
+      }
 
-    isStreaming = false;
-    const startBtn = document.getElementById('startBtn');
-    const stopBtn = document.getElementById('stopBtn');
-    const placeholder = document.getElementById('placeholder');
-    if (startBtn) startBtn.classList.remove('hidden');
-    if (stopBtn) stopBtn.classList.add('hidden');
-    if (placeholder) placeholder.classList.remove('hidden');
+      isStreaming = false;
+      if (startBtn) startBtn.classList.remove('hidden');
+      if (stopBtn) stopBtn.classList.add('hidden');
+      if (placeholder) placeholder.classList.remove('hidden');
 
-    const img = document.getElementById('stream-img');
-    if (img) {
-      img.onload = null;
-      img.onerror = null;
-      img.classList.add('hidden');
-      img.removeAttribute('src');
-    }
+      const img = document.getElementById('stream-img');
+      if (img) {
+        img.onload = null;
+        img.onerror = null;
+        img.classList.add('hidden');
+        img.removeAttribute('src');
+      }
 
-    setLiveStatus('disconnected');
+      setLiveStatus('disconnected');
 
-    if (statusInterval) {
-      clearInterval(statusInterval);
-      statusInterval = null;
+      if (statusInterval) {
+        clearInterval(statusInterval);
+        statusInterval = null;
+      }
+
+      if (startedFromStop && startBtn && !startBtn.classList.contains('hidden')) {
+        startBtn.focus();
+      }
     }
   }
 

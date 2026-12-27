@@ -1,6 +1,14 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
-const { ROUTES, attachErrorCollectors, expectNoErrors, waitForRouteReady } = require('./helpers');
+const {
+  ROUTES,
+  attachErrorCollectors,
+  expectNoErrors,
+  waitForRouteReady,
+  focusWithKeyboard,
+  readActiveFocus,
+  expectVisibleFocus,
+} = require('./helpers');
 
 const MIN_TOUCH_TARGET = 24;
 
@@ -144,6 +152,21 @@ test.describe('Accesibilidad básica', () => {
           document.querySelectorAll('[role="dialog"]:not(dialog)')
         ).length;
 
+        // Controles interactivos anidados (HTML inválido y focos ambiguos).
+        const nestedInteractive = Array.from(
+          document.querySelectorAll(
+            'a[href] a[href], a[href] button, a[href] input, a[href] select, a[href] textarea, ' +
+              'button a[href], button button, button input, button select, button textarea, ' +
+              'a[href] [role="button"], button [role="button"]'
+          )
+        ).map((el) => {
+          const parent = el.parentElement;
+          return {
+            child: el.tagName.toLowerCase(),
+            parent: parent ? parent.tagName.toLowerCase() : '',
+          };
+        });
+
         return {
           missingNames,
           smallTargets,
@@ -151,6 +174,7 @@ test.describe('Accesibilidad básica', () => {
           headingSkips,
           iconsMissingAriaHidden,
           legacyDialogs,
+          nestedInteractive,
         };
       }, { minTouch: MIN_TOUCH_TARGET });
 
@@ -175,6 +199,10 @@ test.describe('Accesibilidad básica', () => {
         result.legacyDialogs,
         `${route.path}: quedan modales sin <dialog> nativo`
       ).toBe(0);
+      expect(
+        result.nestedInteractive,
+        `${route.path}: controles interactivos anidados: ${JSON.stringify(result.nestedInteractive)}`
+      ).toEqual([]);
 
       await page.keyboard.press('Tab');
       const focused = await page.evaluate(
@@ -186,7 +214,7 @@ test.describe('Accesibilidad básica', () => {
     });
   }
 
-  test('las zonas de carga de imagen y video son controles enfocables', async ({
+  test('las zonas de carga de imagen y video son controles enfocables con foco visible', async ({
     page,
   }) => {
     for (const [routePath, selector] of [
@@ -199,7 +227,28 @@ test.describe('Accesibilidad básica', () => {
       expect(await zone.evaluate((el) => el.tagName)).toBe('BUTTON');
       await zone.focus();
       await expect(zone).toBeFocused();
+
+      // El foco por teclado debe mostrar el anillo naranja compartido.
+      await focusWithKeyboard(page, selector);
+      const focus = await readActiveFocus(page);
+      expectVisibleFocus(focus, `${selector} (${routePath})`);
     }
+  });
+
+  test('checkbox y range muestran el foco visible naranja', async ({ page }) => {
+    await page.goto('/terminal-logs', { waitUntil: 'load' });
+    await waitForRouteReady(page, ROUTES.find((r) => r.slug === 'terminal-logs'));
+    await focusWithKeyboard(page, '#auto-refresh');
+    const checkboxFocus = await readActiveFocus(page);
+    expectVisibleFocus(checkboxFocus, 'checkbox de actualización automática');
+    expect(checkboxFocus.boxShadow).toBe('none');
+
+    await page.goto('/image-analysis', { waitUntil: 'load' });
+    await waitForRouteReady(page, ROUTES.find((r) => r.slug === 'image-analysis'));
+    await focusWithKeyboard(page, '#confidence-slider');
+    const rangeFocus = await readActiveFocus(page);
+    expectVisibleFocus(rangeFocus, 'slider de confianza');
+    expect(rangeFocus.boxShadow).toBe('none');
   });
 
   test('las tablas de historial y logs tienen caption y encabezados con scope', async ({

@@ -34,7 +34,7 @@
             </div>
 
             <div class="surface-card col-span-12 overflow-hidden">
-                <div class="overflow-x-auto">
+                <div id="history-table-scroll" class="overflow-x-auto">
                     <table class="w-full min-w-[900px] border-collapse text-left">
                         <caption class="sr-only">Registros de análisis guardados</caption>
                         <thead>
@@ -53,17 +53,18 @@
                         <tbody id="history-body" class="divide-y divide-white/5"></tbody>
                     </table>
                 </div>
+                <p id="history-empty" class="hidden px-6 py-10 text-center text-on-surface-variant">No se encontraron registros con estos filtros.</p>
                 <div class="flex flex-col justify-between gap-3 border-t border-white/5 bg-white/5 px-4 py-4 sm:flex-row sm:items-center md:px-6">
                     <p id="pagination-info" class="font-label-sm text-label-sm text-on-surface-variant" role="status" aria-live="polite"></p>
                     <div class="flex flex-wrap items-center gap-2">
                         <button id="prev-page" type="button" class="btn-secondary btn-sm">
-                            <span class="material-symbols-outlined text-sm" aria-hidden="true">chevron_left</span>
+                            <span class="material-symbols-outlined" aria-hidden="true">chevron_left</span>
                             Anterior
                         </button>
                         <span id="page-indicator" class="px-2 font-label-sm text-label-sm text-on-surface-variant"></span>
                         <button id="next-page" type="button" class="btn-secondary btn-sm">
                             Siguiente
-                            <span class="material-symbols-outlined text-sm" aria-hidden="true">chevron_right</span>
+                            <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
                         </button>
                     </div>
                 </div>
@@ -83,11 +84,12 @@
                 <div class="modal-loading">Cargando…</div>
             </div>
             <footer class="modal-dialog__footer">
-                <button id="copy-json-detail-btn" type="button" class="btn-secondary btn-sm">
-                    <span class="material-symbols-outlined text-sm" aria-hidden="true">content_copy</span>
+                <span id="copy-json-detail-status" class="sr-only" role="status" aria-live="polite"></span>
+                <button id="copy-json-detail-btn" type="button" class="btn-secondary btn-sm" disabled>
+                    <span class="material-symbols-outlined" aria-hidden="true">content_copy</span>
                     Copiar JSON
                 </button>
-                <button type="button" class="btn-primary btn-sm" data-dialog-close>Cerrar</button>
+                <button type="button" class="btn-secondary btn-sm" data-dialog-close>Cerrar</button>
             </footer>
         </div>
     </dialog>
@@ -100,15 +102,15 @@
                     <span class="material-symbols-outlined" aria-hidden="true">close</span>
                 </button>
             </header>
-            <div id="cards-view-toggle" class="hidden flex-wrap gap-2 border-b border-white/5 px-4 py-3 md:px-6">
-                <button id="view-grouped-btn" type="button" class="btn-primary btn-sm">Agrupado</button>
-                <button id="view-individual-btn" type="button" class="btn-secondary btn-sm">Individual</button>
+            <div id="cards-view-toggle" class="hidden flex-wrap items-center gap-2 border-b border-white/5 px-4 py-3 md:px-6" role="group" aria-label="Vista de clases" aria-controls="cards-detail-content">
+                <button id="view-grouped-btn" type="button" class="btn-secondary btn-sm btn-toggle" aria-pressed="true">Agrupado</button>
+                <button id="view-individual-btn" type="button" class="btn-secondary btn-sm btn-toggle" aria-pressed="false">Individual</button>
             </div>
             <div id="cards-detail-content" class="modal-dialog__body">
                 <div class="modal-loading">Cargando…</div>
             </div>
             <footer class="modal-dialog__footer">
-                <button type="button" class="btn-primary btn-sm" data-dialog-close>Cerrar</button>
+                <button type="button" class="btn-secondary btn-sm" data-dialog-close>Cerrar</button>
             </footer>
         </div>
     </dialog>

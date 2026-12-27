@@ -13,14 +13,14 @@
             <div class="surface-card flex w-full flex-col items-center gap-4 p-4 md:p-6">
                 <input type="file" id="videoFile" class="hidden" accept="video/*" autocomplete="off">
                 <button type="button" id="video-dropzone"
-                    class="dropzone dropzone-preview flex w-full flex-col items-center justify-center gap-4 rounded-xl border-2 border-dashed border-white/20 bg-surface-container/30 p-6 group md:p-stack-xl"
+                    class="dropzone dropzone-preview flex w-full flex-col items-center justify-center gap-4 border-2 border-dashed border-white/20 bg-surface-container/30 p-6 group md:p-stack-xl"
                     aria-describedby="file-info">
                     <span id="video-upload-placeholder" class="flex flex-col items-center gap-4 md:gap-stack-md">
                         <span class="flex h-16 w-16 items-center justify-center rounded-full bg-primary/15 transition-transform duration-200 group-hover:scale-105" aria-hidden="true">
                             <svg class="icon dropzone-upload-icon text-primary-container" width="32" height="32" aria-hidden="true" focusable="false"><use href="#icon-upload-bold"></use></svg>
                         </span>
                         <span id="fileName" class="text-center font-label-md text-label-md text-on-surface-variant">
-                            Haz clic para buscar o arrastra un video
+                            Haz clic para seleccionar o arrastra un video
                         </span>
                     </span>
                 </button>
@@ -38,7 +38,7 @@
                             <div class="model-field__meta">
                                 <p id="model-summary" class="field-hint" role="status" aria-live="polite">Cargando modelos…</p>
                                 <button type="button" class="model-info-trigger" data-model-info-open aria-haspopup="dialog" aria-controls="model-info-dialog" disabled>
-                                    <span class="material-symbols-outlined text-sm" aria-hidden="true">info</span>
+                                    <span class="material-symbols-outlined" aria-hidden="true">info</span>
                                     <span class="model-info-trigger__label">Ver detalles del modelo</span>
                                 </button>
                             </div>
@@ -93,7 +93,7 @@
 
                 <div class="flex flex-wrap justify-end gap-3 md:gap-4">
                     <button id="export-json-btn" type="button" class="btn-secondary">
-                        <span class="material-symbols-outlined text-sm" aria-hidden="true">download</span>
+                        <span class="material-symbols-outlined" aria-hidden="true">download</span>
                         Exportar JSON
                     </button>
                 </div>

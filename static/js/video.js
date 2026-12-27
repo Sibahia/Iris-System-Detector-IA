@@ -46,7 +46,7 @@
       dropzone.classList.remove('has-preview', 'is-dragover');
       dropzone.style.backgroundImage = '';
     }
-    if (fileName) fileName.textContent = 'Haz clic para buscar o arrastra un video';
+    if (fileName) fileName.textContent = 'Haz clic para seleccionar o arrastra un video';
   }
 
   function applyVideoSelection(file) {
@@ -133,13 +133,27 @@
     }
   }
 
+  let analyzeIdleHtml = null;
+
   function setAnalyzeButtonBusy(busy) {
     const btn = document.getElementById('analyze-btn');
     if (!btn) return;
-    btn.disabled = busy;
-    btn.innerHTML = busy
-      ? '<span class="spinner" aria-hidden="true"></span> Procesando…'
+    if (busy) {
+      if (analyzeIdleHtml === null) analyzeIdleHtml = btn.innerHTML;
+      const ancho = btn.offsetWidth;
+      if (ancho > 0) btn.style.minWidth = ancho + 'px';
+      btn.disabled = true;
+      btn.setAttribute('aria-busy', 'true');
+      btn.innerHTML = '<span class="spinner" aria-hidden="true"></span> Procesando…';
+      return;
+    }
+    btn.innerHTML = analyzeIdleHtml !== null
+      ? analyzeIdleHtml
       : window.IrisIcons.html('play-bold') + ' Iniciar análisis';
+    analyzeIdleHtml = null;
+    btn.disabled = false;
+    btn.removeAttribute('aria-busy');
+    btn.style.minWidth = '';
   }
 
   function setProgress(progress) {

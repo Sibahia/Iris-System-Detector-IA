@@ -6,6 +6,7 @@ const {
   expectNoErrors,
   waitForRouteReady,
 } = require('./helpers');
+const { BUTTON_COLORS, BUTTON_METRICS } = require('./fixtures');
 
 const DESKTOP = { width: 1440, height: 900 };
 const MOBILE = { width: 390, height: 844 };
@@ -21,6 +22,9 @@ async function readDesignTokens(page) {
     const card = styles(get('.surface-card:not(.dropzone-preview)'));
     const header = get('.app-header');
     const footer = get('.app-footer');
+    const headerAction = get('.app-header-action');
+    const headerActionStyles = styles(headerAction);
+    const control = get('input.input-field, select.input-field, textarea.input-field');
 
     return {
       bodyBackground: body?.backgroundColor,
@@ -36,6 +40,16 @@ async function readDesignTokens(page) {
       cardBorder: card?.borderTopColor + ' ' + card?.borderTopWidth + ' ' + card?.borderTopStyle,
       headerHeight: header ? styles(header)?.height : null,
       footerBackground: footer ? styles(footer)?.backgroundColor : null,
+      headerAction: headerAction
+        ? {
+            height: headerActionStyles?.height,
+            radius: headerActionStyles?.borderTopLeftRadius,
+            background: headerActionStyles?.backgroundColor,
+            color: headerActionStyles?.color,
+          }
+        : null,
+      controlHeight: control ? styles(control)?.height : null,
+      controlRadius: control ? styles(control)?.borderTopLeftRadius : null,
       legacyStylesheet: Boolean(
         document.querySelector('link[href*="style.css"]')
       ),
@@ -67,12 +81,24 @@ test.describe('Consistencia visual entre vistas', () => {
 
       if (route.path === '/') {
         expect(tokens.headerHeight).toBeNull();
+        expect(tokens.headerAction).toBeNull();
       } else {
         expect(tokens.headerHeight).toBe('80px');
         expect(tokens.footerBackground).toBe('rgb(12, 14, 16)');
         expect(tokens.mainPaddingTop).toBe('128px');
         expect(tokens.mainPaddingLeft).toBe('40px');
         expect(tokens.mainMaxWidth).toBe('1600px');
+        // Acción de cabecera: botón primario con el radio base (sin pill).
+        expect(tokens.headerAction).toEqual({
+          height: `${BUTTON_METRICS.headerAction.height.desktop}px`,
+          radius: `${BUTTON_METRICS.headerAction.radius}px`,
+          background: BUTTON_COLORS.primary,
+          color: BUTTON_COLORS.onPrimary,
+        });
+      }
+      if (tokens.controlHeight !== null) {
+        expect(tokens.controlHeight).toBe(`${BUTTON_METRICS.height.control}px`);
+        expect(tokens.controlRadius).toBe(`${BUTTON_METRICS.radius.base}px`);
       }
 
       expectNoErrors(errors, `consistencia escritorio ${route.path}`);
@@ -97,10 +123,22 @@ test.describe('Consistencia visual entre vistas', () => {
 
       if (route.path === '/') {
         expect(tokens.headerHeight).toBeNull();
+        expect(tokens.headerAction).toBeNull();
       } else {
         expect(tokens.headerHeight).toBe('64px');
         expect(tokens.mainPaddingTop).toBe('96px');
         expect(tokens.mainPaddingLeft).toBe('16px');
+        // Acción de cabecera: altura móvil, mismo radio base y color primario.
+        expect(tokens.headerAction).toEqual({
+          height: `${BUTTON_METRICS.headerAction.height.mobile}px`,
+          radius: `${BUTTON_METRICS.headerAction.radius}px`,
+          background: BUTTON_COLORS.primary,
+          color: BUTTON_COLORS.onPrimary,
+        });
+      }
+      if (tokens.controlHeight !== null) {
+        expect(tokens.controlHeight).toBe(`${BUTTON_METRICS.height.control}px`);
+        expect(tokens.controlRadius).toBe(`${BUTTON_METRICS.radius.base}px`);
       }
 
       expectNoErrors(errors, `consistencia móvil ${route.path}`);

@@ -3,6 +3,8 @@
 
   let isStreaming = false;
   let statusInterval = null;
+  let startIdleHtml = null;
+  let stopInFlight = false;
 
   const startBtn = document.getElementById('startMonitoring');
   const sourceSelect = document.getElementById('sourceSelect');
@@ -71,19 +73,24 @@
 
   function setStreamButton(streaming) {
     if (!startBtn) return;
-    startBtn.disabled = false;
     startBtn.innerHTML = streaming
       ? window.IrisIcons.html('stop-bold') + ' Detener monitoreo'
-      : window.IrisIcons.html('play-bold') + ' Iniciar monitoreo';
+      : (startIdleHtml || (window.IrisIcons.html('play-bold') + ' Iniciar monitoreo'));
+    startBtn.disabled = false;
+    startBtn.removeAttribute('aria-busy');
+    startBtn.style.minWidth = '';
     startBtn.classList.toggle('btn-primary', !streaming);
     startBtn.classList.toggle('btn-danger', streaming);
   }
 
   async function startStream(config) {
-    if (!startBtn) return;
-    const originalText = startBtn.innerHTML;
+    if (!startBtn || startBtn.disabled) return;
+    if (startIdleHtml === null) startIdleHtml = startBtn.innerHTML;
+    const ancho = startBtn.offsetWidth;
+    if (ancho > 0) startBtn.style.minWidth = ancho + 'px';
     startBtn.disabled = true;
-    startBtn.innerHTML = 'Conectando…';
+    startBtn.setAttribute('aria-busy', 'true');
+    startBtn.innerHTML = '<span class="spinner" aria-hidden="true"></span> Conectando…';
 
     try {
       const body = {
@@ -136,13 +143,23 @@
     } catch (error) {
       showStreamError('No se pudo iniciar el monitoreo: ' + error.message);
       isStreaming = false;
-      startBtn.innerHTML = originalText;
-      startBtn.disabled = false;
+      setStreamButton(false);
       resetStreamView();
     }
   }
 
   async function stopStream() {
+    if (!startBtn || stopInFlight || startBtn.disabled) return;
+    stopInFlight = true;
+    if (statusInterval) {
+      clearInterval(statusInterval);
+      statusInterval = null;
+    }
+    const ancho = startBtn.offsetWidth;
+    if (ancho > 0) startBtn.style.minWidth = ancho + 'px';
+    startBtn.disabled = true;
+    startBtn.setAttribute('aria-busy', 'true');
+    startBtn.innerHTML = '<span class="spinner" aria-hidden="true"></span> Desconectando…';
     try {
       await fetch('/live/stop', {
         method: 'POST',
@@ -151,13 +168,11 @@
       });
     } catch (error) {
       /* el stream local se detiene igualmente */
-    }
-    isStreaming = false;
-    setStreamButton(false);
-    resetStreamView();
-    if (statusInterval) {
-      clearInterval(statusInterval);
-      statusInterval = null;
+    } finally {
+      stopInFlight = false;
+      isStreaming = false;
+      setStreamButton(false);
+      resetStreamView();
     }
   }
 

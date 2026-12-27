@@ -24,21 +24,22 @@
                         <option value="ERROR">ERROR</option>
                         <option value="CRITICAL">CRITICAL</option>
                     </select>
-                    <button id="filter-btn" type="button" class="btn-primary">Filtrar</button>
+                    <button id="filter-btn" type="button" class="btn-secondary">Filtrar</button>
                     <button id="clear-filters-btn" type="button" class="btn-secondary">Limpiar</button>
                     <label class="ml-0 flex cursor-pointer items-center gap-2 text-sm text-on-surface-variant md:ml-4" for="auto-refresh">
                         <input type="checkbox" id="auto-refresh" checked class="h-4 w-4 accent-primary-container">
                         Actualización automática (2 s)
                     </label>
-                    <button id="copy-logs-btn" type="button" class="btn-secondary">
-                        <span class="material-symbols-outlined text-sm" aria-hidden="true">content_copy</span>
+                    <button id="copy-logs-btn" type="button" class="btn-secondary" disabled>
+                        <span class="material-symbols-outlined" aria-hidden="true">content_copy</span>
                         Copiar todo
                     </button>
+                    <span id="copy-logs-status" class="sr-only" role="status" aria-live="polite"></span>
                 </div>
             </div>
 
             <div class="surface-card col-span-12 overflow-hidden">
-                <div class="overflow-x-auto">
+                <div id="logs-table-scroll" class="overflow-x-auto">
                     <table class="w-full min-w-[900px] border-collapse text-left">
                         <caption class="sr-only">Últimos eventos del sistema</caption>
                         <thead>
@@ -54,17 +55,18 @@
                         <tbody id="logs-body" class="divide-y divide-white/5 font-mono"></tbody>
                     </table>
                 </div>
+                <p id="logs-empty" class="hidden px-6 py-10 text-center text-on-surface-variant">No hay logs disponibles.</p>
                 <div class="flex flex-col justify-between gap-3 border-t border-white/5 bg-white/5 px-4 py-4 sm:flex-row sm:items-center md:px-6">
                     <p id="pagination-info" class="font-label-sm text-label-sm text-on-surface-variant" role="status" aria-live="polite"></p>
                     <div class="flex flex-wrap items-center gap-2">
                         <button id="prev-page" type="button" class="btn-secondary btn-sm">
-                            <span class="material-symbols-outlined text-sm" aria-hidden="true">chevron_left</span>
+                            <span class="material-symbols-outlined" aria-hidden="true">chevron_left</span>
                             Anterior
                         </button>
                         <span id="page-indicator" class="px-2 font-label-sm text-label-sm text-on-surface-variant"></span>
                         <button id="next-page" type="button" class="btn-secondary btn-sm">
                             Siguiente
-                            <span class="material-symbols-outlined text-sm" aria-hidden="true">chevron_right</span>
+                            <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
                         </button>
                     </div>
                 </div>
@@ -84,11 +86,12 @@
                 <pre class="modal-code"><code id="json-viewer"></code></pre>
             </div>
             <footer class="modal-dialog__footer">
-                <button id="copy-json-btn" type="button" class="btn-secondary btn-sm">
-                    <span class="material-symbols-outlined text-sm" aria-hidden="true">content_copy</span>
+                <span id="copy-json-status" class="sr-only" role="status" aria-live="polite"></span>
+                <button id="copy-json-btn" type="button" class="btn-secondary btn-sm" disabled>
+                    <span class="material-symbols-outlined" aria-hidden="true">content_copy</span>
                     Copiar JSON
                 </button>
-                <button type="button" class="btn-primary btn-sm" data-dialog-close>Cerrar</button>
+                <button type="button" class="btn-secondary btn-sm" data-dialog-close>Cerrar</button>
             </footer>
         </div>
     </dialog>

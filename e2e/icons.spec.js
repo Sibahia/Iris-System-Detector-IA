@@ -265,6 +265,173 @@ test.describe('Iconos Solar en navegación y acciones principales', () => {
     expectNoErrors(errors, 'icono de reproducir en historial');
   });
 
+  test('iconos dinámicos de historial y terminal logs: 16px, aria-hidden y sin "{ }" visible', async ({
+    page,
+  }) => {
+    const errors = attachErrorCollectors(page);
+
+    await page.route('**/combined-history*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          HISTORY_VIDEO_ITEM,
+          {
+            id: 2,
+            record_type: 'image',
+            filename: 'imagen_prueba.png',
+            upload_time: '2026-12-25T11:00:00Z',
+            threshold_used: 5,
+            model_used: 'best.pt',
+            anomaly_count: 0,
+            risk_level: 'normal',
+            risk_percentage: 5,
+          },
+        ]),
+      })
+    );
+    await page.route('**/api/logs*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          total: 2,
+          logs: [
+            {
+              timestamp: '12:00:00',
+              level: 'INFO',
+              logger: 'iris.app',
+              message: 'Servidor iniciado',
+              line: 12,
+            },
+            {
+              timestamp: '12:00:01',
+              level: 'WARNING',
+              logger: 'iris.model',
+              message: 'Modelo pendiente de exportación',
+              line: 34,
+            },
+          ],
+        }),
+      })
+    );
+
+    // Historial: toda acción de fila usa icono de 16px (btn-sm) y aria-hidden.
+    await page.goto('/logs', { waitUntil: 'load' });
+    await waitForRouteReady(page, ROUTE_BY_SLUG.logs);
+    await expect(page.locator('#history-body')).toContainText('video_prueba.mp4');
+
+    const historyIcons = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('#history-body button')).map((button) => {
+        const icon = button.querySelector('.material-symbols-outlined, svg.icon');
+        if (!icon) return { label: button.getAttribute('aria-label'), missing: true };
+        const style = getComputedStyle(icon);
+        const rect = icon.getBoundingClientRect();
+        return {
+          label: button.getAttribute('aria-label'),
+          tag: icon.tagName.toLowerCase(),
+          ariaHidden: icon.getAttribute('aria-hidden'),
+          fontSize: style.fontSize,
+          width: Math.round(rect.width),
+          height: Math.round(rect.height),
+          use: icon.querySelector('use')?.getAttribute('href') || '',
+          ligature: (icon.textContent || '').trim(),
+        };
+      })
+    );
+    expect(historyIcons.length).toBeGreaterThan(0);
+    for (const icon of historyIcons) {
+      expect(icon.missing, `${icon.label}: icono presente`).toBeUndefined();
+      expect(icon.ariaHidden, `${icon.label}: aria-hidden`).toBe('true');
+      expect(icon.width, `${icon.label}: ancho`).toBe(16);
+      expect(icon.height, `${icon.label}: alto`).toBe(16);
+      if (icon.tag === 'svg') {
+        expect(icon.use).toBe('#icon-play-bold');
+      } else {
+        expect(icon.fontSize, `${icon.label}: font-size`).toBe('16px');
+      }
+    }
+    await expect(
+      page
+        .locator('#history-body button[title="Ver JSON"] .material-symbols-outlined')
+        .first()
+    ).toHaveText('data_object');
+    await expect(
+      page
+        .locator('#history-body button[title="Ver clases"] .material-symbols-outlined')
+        .first()
+    ).toHaveText('dashboard');
+    await expect(
+      page
+        .locator('#history-body button[title="Eliminar"] .material-symbols-outlined')
+        .first()
+    ).toHaveText('delete');
+
+    // Terminal logs: el botón JSON de fila muestra solo el icono data_object
+    // (sin "{ }" como etiqueta visible), 16px y aria-hidden.
+    await page.goto('/terminal-logs', { waitUntil: 'load' });
+    await waitForRouteReady(page, ROUTE_BY_SLUG['terminal-logs']);
+    await expect(page.locator('#logs-body')).toContainText('Servidor iniciado');
+
+    const rowButtons = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('#logs-body button')).map((button) => {
+        const icon = button.querySelector('.material-symbols-outlined');
+        const style = icon ? getComputedStyle(icon) : null;
+        const rect = icon ? icon.getBoundingClientRect() : { width: 0, height: 0 };
+        return {
+          cls: button.className,
+          title: button.getAttribute('title'),
+          label: button.getAttribute('aria-label'),
+          text: button.textContent.trim(),
+          visibleText: button.innerText.trim(),
+          iconText: icon ? icon.textContent.trim() : '',
+          iconHidden: icon ? icon.getAttribute('aria-hidden') : null,
+          iconFontSize: style ? style.fontSize : '',
+          iconWidth: Math.round(rect.width),
+          iconHeight: Math.round(rect.height),
+          hasBraces: /[{}]/.test(button.innerText),
+        };
+      })
+    );
+    expect(rowButtons.length).toBe(2);
+    for (const button of rowButtons) {
+      expect(button.cls).toContain('btn-secondary');
+      expect(button.cls).toContain('btn-sm');
+      expect(button.cls).toContain('btn-icon');
+      expect(button.title).toBe('Ver JSON completo');
+      expect(button.label).toBe('Ver JSON completo del log');
+      expect(button.iconText).toBe('data_object');
+      expect(button.iconHidden).toBe('true');
+      expect(button.iconFontSize).toBe('16px');
+      expect(button.iconWidth).toBe(16);
+      expect(button.iconHeight).toBe(16);
+      expect(button.text).not.toContain('{');
+      expect(button.text).not.toContain('}');
+      expect(button.hasBraces, `${button.label}: sin "{ }" visible`).toBe(false);
+    }
+
+    // El modal de detalle del log es <dialog> nativo y su cierre es secundario.
+    await page.locator('#logs-body button[data-action="json"]').first().click();
+    await expect(page.locator('#json-modal')).toBeVisible();
+    expect(await page.locator('#json-modal').evaluate((el) => el.tagName)).toBe('DIALOG');
+    await expect(page.locator('#json-modal .modal-close')).toHaveAttribute(
+      'aria-label',
+      'Cerrar detalle del log'
+    );
+    await expect(
+      page.locator('#json-modal .modal-close .material-symbols-outlined')
+    ).toHaveAttribute('aria-hidden', 'true');
+    await expect(page.locator('#json-modal .modal-dialog__footer button').last()).toHaveClass(
+      /btn-secondary btn-sm/
+    );
+    await expect(page.locator('#copy-json-btn')).toHaveClass(/btn-secondary btn-sm/);
+    await expectDecorativeIconsHidden(page, 'terminal logs');
+    await page.locator('#json-modal .modal-dialog__footer button').last().click();
+    await expect(page.locator('#json-modal')).toBeHidden();
+
+    expectNoErrors(errors, 'iconos dinámicos de historial y terminal');
+  });
+
   test('Contribuidores acredita Solar Icons y la licencia CC BY 4.0', async ({ page }) => {
     await page.goto('/contributors', { waitUntil: 'load' });
     await waitForRouteReady(page, ROUTE_BY_SLUG.contributors);
