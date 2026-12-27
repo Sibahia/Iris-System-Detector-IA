@@ -90,13 +90,28 @@ test('flujo imagen: subir, analizar y ver resultado en escritorio y móvil', asy
 }) => {
   const errors = attachErrorCollectors(page);
 
-  await page.route('**/analyze-image*', (route) =>
-    route.fulfill({
+  let imagePolls = 0;
+  let uploadHeaders = null;
+  await page.route('**/analyze-image*', (route) => {
+    uploadHeaders = route.request().headers();
+    return route.fulfill({
+      status: 202,
+      contentType: 'application/json',
+      body: JSON.stringify({ task_id: 'image-task-1' }),
+    });
+  });
+  await page.route('**/tasks/image-task-1', async (route) => {
+    imagePolls += 1;
+    const payload =
+      imagePolls === 1
+        ? { status: 'processing', progress: 45, result: null }
+        : { status: 'completed', progress: 100, result: IMAGE_RESULT };
+    await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify(IMAGE_RESULT),
-    })
-  );
+      body: JSON.stringify(payload),
+    });
+  });
 
   await page.goto('/image-analysis', { waitUntil: 'load' });
   await waitForRouteReady(page, ROUTE_BY_SLUG['image-analysis']);
@@ -112,7 +127,14 @@ test('flujo imagen: subir, analizar y ver resultado en escritorio y móvil', asy
   await expect(page.locator('#analyze-btn')).toContainText('Iniciar análisis');
 
   await page.locator('#analyze-btn').click();
-  await expect(page.locator('#results-section')).toBeVisible();
+  await expect(page.locator('#image-progress')).toBeVisible();
+  await expect(page.locator('#image-progress [role="progressbar"]')).toHaveAttribute(
+    'aria-valuenow',
+    '45'
+  );
+  await expect(page.locator('#image-progress')).toContainText('Procesando…');
+  expect(uploadHeaders && uploadHeaders['x-idempotency-key']).toBeTruthy();
+  await expect(page.locator('#results-section')).toBeVisible({ timeout: 10_000 });
   await expect(page.locator('#result-image')).toBeVisible();
   await expect(page.locator('#metrics-grid')).toContainText('Total detectado');
   await expect(page.locator('#class-cards')).toContainText('persons');
@@ -123,6 +145,7 @@ test('flujo imagen: subir, analizar y ver resultado en escritorio y móvil', asy
   await expect(page.locator('#analyze-btn')).toBeEnabled();
   await expect(page.locator('#analyze-btn')).not.toHaveAttribute('aria-busy', 'true');
   await expect(page.locator('#analyze-btn')).toContainText('Iniciar análisis');
+  await expect(page.locator('#image-progress')).toBeHidden();
 
   await expectNoHorizontalOverflow(page, 'resultado imagen escritorio');
   await expectDecorativeIconsHidden(page, 'resultado imagen');

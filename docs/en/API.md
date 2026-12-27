@@ -133,9 +133,17 @@ X-Idempotency-Key: <uuid> (optional)
 | `confidence` | float | No | 0.5 | Confidence threshold |
 | `model_name` | string | No | best.pt | Model to use |
 
-**Response 200:** Full analysis result (synchronous).
+**Response 202:**
+```json
+{"task_id": "abc123"}
+```
 
-**Concurrency limit:** 1 simultaneous image analysis.
+The analysis runs in the background; check its status with `GET /tasks/{task_id}`.
+Retries with the same `X-Idempotency-Key` return the same `task_id` while the task is still alive.
+
+**Concurrency limit:** 1 simultaneous image analysis. If the slot is busy, the task waits up to 30 s and, if it is not released, ends in the `failed` state with a clear error.
+
+**Task states:** `queued`, `processing`, `completed`, `failed`. The full analysis result is in `result` when `status` is `completed`; when `status` is `failed`, `error` contains the user-facing message. Progress is exposed in `progress` (0-100).
 
 ### Image history
 

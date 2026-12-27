@@ -13,6 +13,14 @@ const {
 
 const ROUTE_BY_SLUG = Object.fromEntries(ROUTES.map((r) => [r.slug, r]));
 
+function createGate() {
+  let release;
+  const promise = new Promise((resolve) => {
+    release = resolve;
+  });
+  return { promise, release };
+}
+
 const IMAGE_RESULT = {
   is_anomaly: false,
   risk_level: 'normal',
@@ -202,15 +210,23 @@ test.describe('Iconos Solar en navegación y acciones principales', () => {
 
   test('Procesando usa spinner CSS y al terminar vuelve a play-bold', async ({ page }) => {
     const errors = attachErrorCollectors(page);
+    const uploadGate = createGate();
 
     await page.route('**/analyze-image*', async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      await uploadGate.promise;
       await route.fulfill({
-        status: 200,
+        status: 202,
         contentType: 'application/json',
-        body: JSON.stringify(IMAGE_RESULT),
+        body: JSON.stringify({ task_id: 'icon-image-task' }),
       });
     });
+    await page.route('**/tasks/icon-image-task', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ status: 'completed', progress: 100, result: IMAGE_RESULT }),
+      })
+    );
 
     await page.goto('/image-analysis', { waitUntil: 'load' });
     await waitForRouteReady(page, ROUTE_BY_SLUG['image-analysis']);
@@ -225,6 +241,7 @@ test.describe('Iconos Solar en navegación y acciones principales', () => {
     await expect(page.locator('#analyze-btn .material-symbols-outlined')).toHaveCount(0);
     await expect(page.locator('#analyze-btn')).toContainText('Procesando…');
 
+    uploadGate.release();
     await expect(page.locator('#analyze-btn .spinner')).toHaveCount(0, { timeout: 5000 });
     await expect(page.locator('#analyze-btn svg.icon use')).toHaveAttribute(
       'href',

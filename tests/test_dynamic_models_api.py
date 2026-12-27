@@ -169,9 +169,11 @@ def test_newly_exported_model_is_accepted_without_restart(
             files={"file": ("foto.png", _png_bytes(), "image/png")},
         )
 
-    assert response.status_code == 200
+    assert response.status_code == 202
     assert mock_get_detector.call_args.kwargs["model_path"].endswith("demo.pt")
-    assert response.json()["model_used"] == "demo.pt"
+    task = client.get(f"/tasks/{response.json()['task_id']}").json()
+    assert task["status"] == "completed"
+    assert task["result"]["model_used"] == "demo.pt"
 
 
 def test_unknown_model_keeps_400_message(

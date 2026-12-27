@@ -74,8 +74,8 @@ Crea un video de prueba de 30 frames (640x480, frames aleatorios) con OpenCV. Se
 
 | Test | Descripcion |
 |------|-------------|
-| `test_analyze_image_endpoint_success` | POST imagen valida a `/analyze-image`, verifica 200, `is_anomaly=False`, `risk_percentage=11` |
-| `test_analyze_image_endpoint_critical_risk` | Mock de arma detectada, verifica `risk_level="alto"`, `risk_percentage=76` |
+| `test_analyze_image_endpoint_success` | POST imagen valida a `/analyze-image`, verifica 202 + `task_id`, consulta `/tasks/{task_id}` (`completed`) y comprueba `is_anomaly=False`, `risk_percentage=11` |
+| `test_analyze_image_endpoint_critical_risk` | Mock de arma detectada, verifica 202 + tarea completada y `risk_level="alto"`, `risk_percentage=76` |
 | `test_analyze_image_invalid_file_type` | Envio de `.mp4` a `/analyze-image`, verifica 400 |
 | `test_analyze_image_unregistered_model` | Modelo inexistente, verifica 400 |
 
@@ -123,8 +123,10 @@ class TestEndpoint:
     def test_success(self, test_video):
         with open(test_video, "rb") as f:
             response = client.post("/analyze-image", files={"file": ("test.jpg", f, "image/jpeg")})
-        assert response.status_code == 200
-        data = response.json()
+        assert response.status_code == 202
+        task = client.get(f"/tasks/{response.json()['task_id']}").json()
+        assert task["status"] == "completed"
+        data = task["result"]
         assert "risk_level" in data
 
     def test_invalid_input(self):
@@ -175,6 +177,7 @@ Archivos:
 - `e2e/flows.spec.js`: flujos críticos con API mockeada (no requieren webcam, modelos ni VPS): imagen con resultado, video con polling de tarea, historial con modales JSON/cards, live iniciar/ver estado/detener, live legado (`/live`), error de apertura de cámara y comprobación de iconos dinámicos con `aria-hidden`.
 - `e2e/model-info.spec.js`: apertura/cierre del modal de modelo en Imagen, Video y Stream (escritorio y móvil), cambio de modelo, cierre por botón/Escape/overlay, retorno de foco, modelo nuevo mockeado en caliente y estado degradado cuando `/models` falla.
 - `e2e/buttons.spec.js` (28 tests): contrato de botones y controles en escritorio y móvil `390x844`: 8 vistas sin errores, overflow, geometría e iconos (18/16 px, `aria-hidden`) y radio 16 px de `#dropzone-zone`/`#video-dropzone`; variantes de color (`primary`, `secondary`, `ghost`, `danger`, `danger-soft` y Cerrar secundario); estados `disabled` (hover/active no cambian fondo ni transform); foco visible de botones y checkbox/range sin doble anillo; toggle de clases (`role=group`, `aria-pressed` y sin intercambiar clases); carga estable (ancho ≤1 px, `aria-busy`, `disabled`, spinner y restauración en éxito/error); doble clic bloqueado en stream/live; copiar (`Copiado` temporal, anuncio `role=status aria-live=polite` y deshabilitado durante carga/error); contribuidores sin `span.btn-*` ni interactivos anidados; iconos de historial/terminal (16 px, `data_object` en lugar de `{ }`); copy de dropzones asertado (“seleccionar” en `#dropzone-text`/`#fileName`); error de portapapeles (API ausente, lanza o rechaza) sin excepción ni `alert()` y con status visible `text-error`; foco del Live legado (`#startBtn`→`#stopBtn`→`#startBtn`, retorno tras fallo y sin robo de foco externo); estados vacíos de Historial y Terminal logs a `390x844` con scroller visible con datos/error; regresión de auto-refresh de Terminal logs con respuesta vacía retardada que no hace parpadear el estado vacío.
+- `e2e/image-async.spec.js` (5 tests): contrato asíncrono de imagen con API mockeada: POST `202 {task_id}` + cabecera `X-Idempotency-Key`, barra de progreso accesible, reintento tolerante a un 503 transitorio, error útil ante 502 no JSON, tarea `failed`, parada sin reintentos ante 404 y pausa/reanudación del polling con `visibilitychange`.
 - `e2e/accessibility.spec.js`: controles con nombre accesible, foco por teclado (incluidos checkbox y range con un único anillo naranja), objetivos táctiles ≥ 24 px, un único `h1`, jerarquía de encabezados sin saltos, iconos decorativos con `aria-hidden`, modales `<dialog>` nativos, dropzones enfocables y tablas con `caption`/`scope`.
 
 ### Contrato de botones (actualizado 2026-12-27)
@@ -190,6 +193,12 @@ Archivos:
 - **Constantes compartidas (obs. 6):** `e2e/fixtures.js` exporta `BUTTON_COLORS`, `BUTTON_METRICS`, `FOCUS_RING`, `EXPECTED_FOCUS` y `contrastRatio`; `buttons.spec.js`, `model-info.spec.js`, `consistency.spec.js` y `helpers.js` las consumen, sin referencias a números de línea; comentario DEF-1 actualizado. En el pase final no quedan claves sin uso (`ghostMutedFg`, `onSurface` y `toggleSelectedHoverBg` se consumen en aserciones de `.modal-close`, `.btn-secondary` y hover del toggle seleccionado) y `BUTTON_METRICS.dropzone.radius = 16`.
 - **Estabilidad de Terminal logs (nota 2):** `static/js/terminal_logs.js` ya no llama a `setLogsEmpty(false)` al iniciar `loadLogs`; el estado vacío no parpadea con auto-refresh y API lenta (verificado manualmente en 3.2 s y por test E2E).
 - **DEF-1:** `static/fonts/fonts.css` define `.material-symbols-outlined` en `@layer components` para que funcionen las utilidades `text-*`; detectado y corregido antes de la repetición final de la suite.
+
+### Imagen asíncrona (TASK-034)
+
+- `POST /analyze-image` responde `202 {"task_id": ...}`; la inferencia y el guardado corren en segundo plano y se consultan con `GET /tasks/{task_id}` (estados `queued`, `processing`, `completed`, `failed`).
+- `static/js/images.js` usa `AbortController`, `X-Idempotency-Key` estable por intento, lectura segura de JSON, reintentos de polling ante fallos transitorios, parada ante 404/`failed`, pausa con pestaña oculta (`visibilitychange`), timeout total con mensaje claro y limpieza garantizada de carga/progreso.
+- `templates/images.html` incluye barra de progreso accesible (`role="progressbar"`, `aria-valuenow`) y estado textual.
 
 ### Comandos
 
@@ -223,11 +232,12 @@ Variables de entorno útiles: `PW_HEADLESS=1`, `PW_SLOWMO`, `PW_TEST_TIMEOUT`, `
 
 ### Resultados registrados (2026-12-27)
 
-- **Pase correctivo y notas finales:** cerradas las 6 observaciones del `final-review` inicial y, en el pase final, las notas 2–4 (estado vacío de Terminal logs sin parpadeo, fixtures sin claves muertas y radio 16 px de dropzones asertado); las notas 1 y 5 del pase final quedan pendientes de corrección. QA final en verde.
+- **Pase correctivo y notas finales:** cerradas las 6 observaciones del `final-review` inicial y las 5 notas del pase final (referencias r4 en documentación, estado vacío de Terminal logs sin parpadeo, fixtures sin claves muertas, radio 16 px de dropzones asertado y notas 2026-12-27 en las tarjetas); veredicto final APROBADO sin observaciones pendientes. QA final en verde.
 - **Backend/regresión:** sin cambios backend; `.\venv\Scripts\python.exe -m pytest tests/test_model_info.py tests/test_dynamic_models_api.py -q` → 13 passed; `.\venv\Scripts\python.exe -m pytest tests/ -q` → 176 passed, 10 deselected, 6 warnings (`datetime.utcnow()`). Contrato `/models` intacto.
 - **Build:** `npm run build` OK (`tailwindcss v4.3.2`).
 - **E2E headless:** `node scripts/run_e2e.mjs --headless` → 103 passed, 0 failed, 0 omitted (3.0m, exit 0); log `test-results/final-e2e-headless-r4.log`. `e2e/buttons.spec.js` pasa de 27 a 28 tests (+1: regresión de auto-refresh sin parpadeo; el radio de dropzones se integra en los tests de vistas); total E2E 103.
 - **E2E con ventana visible:** `node scripts/run_e2e.mjs` → 103 passed, 0 failed, 0 omitted (5.5m, exit 0); log `test-results/final-e2e-headed-r4.log`.
+- **TASK-034 — imagen asíncrona:** `POST /analyze-image` → `202 {task_id}` + polling de `GET /tasks/{task_id}`; `pytest tests/ -q` → 180 passed, 10 deselected, 6 warnings (focal 58 passed); `npm run build` OK sin cambios en `tailwind.css`; `node scripts/run_e2e.mjs --headless` → 108 passed, 0 failed, 0 omitted (log `test-results/task-034-e2e-headless.log`), con 5 tests nuevos en `e2e/image-async.spec.js`. Pendiente: prueba real de subida en móvil/VPS con red lenta y aprobación del usuario.
 - **DEF-1:** sigue resuelto (`static/fonts/fonts.css` en `@layer components`); los `!important` de iconos de botón en `layout.css` quedan documentados como salvaguarda frente a utilidades `text-*`.
 
 ### Evidencias generadas

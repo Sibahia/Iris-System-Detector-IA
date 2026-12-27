@@ -74,8 +74,8 @@ Creates a 30-frame test video (640x480, random frames) using OpenCV. Auto-cleane
 
 | Test | Description |
 |------|-------------|
-| `test_analyze_image_endpoint_success` | POST valid image to `/analyze-image`, verifies 200, `is_anomaly=False`, `risk_percentage=11` |
-| `test_analyze_image_endpoint_critical_risk` | Mocked weapon detection, verifies `risk_level="alto"`, `risk_percentage=76` |
+| `test_analyze_image_endpoint_success` | POST valid image to `/analyze-image`, verifies 202 + `task_id`, queries `/tasks/{task_id}` (`completed`) and checks `is_anomaly=False`, `risk_percentage=11` |
+| `test_analyze_image_endpoint_critical_risk` | Mocked weapon detection, verifies 202 + completed task and `risk_level="alto"`, `risk_percentage=76` |
 | `test_analyze_image_invalid_file_type` | Sends `.mp4` to `/analyze-image`, verifies 400 |
 | `test_analyze_image_unregistered_model` | Non-existent model, verifies 400 |
 
@@ -123,8 +123,10 @@ class TestEndpoint:
     def test_success(self, test_video):
         with open(test_video, "rb") as f:
             response = client.post("/analyze-image", files={"file": ("test.jpg", f, "image/jpeg")})
-        assert response.status_code == 200
-        data = response.json()
+        assert response.status_code == 202
+        task = client.get(f"/tasks/{response.json()['task_id']}").json()
+        assert task["status"] == "completed"
+        data = task["result"]
         assert "risk_level" in data
 
     def test_invalid_input(self):
@@ -175,6 +177,7 @@ Files:
 - `e2e/flows.spec.js`: critical flows with mocked APIs (no webcam, models or VPS required): image result, video task polling, history JSON/cards modals, live start/status/stop, legacy live (`/live`), camera-open error and `aria-hidden` check for dynamic icons.
 - `e2e/model-info.spec.js`: open/close the model modal in Image, Video and Stream (desktop and mobile), model switching, close via button/Escape/overlay, focus return, a hot-mocked new model and degraded state when `/models` fails.
 - `e2e/buttons.spec.js` (28 tests): button and control contract on desktop and mobile `390x844`: 8 views without errors, overflow, geometry and icons (18/16 px, `aria-hidden`) and 16 px radius on `#dropzone-zone`/`#video-dropzone`; color variants (`primary`, `secondary`, `ghost`, `danger`, `danger-soft` and secondary Close); `disabled` states (hover/active do not change background or transform); visible focus on buttons and checkbox/range without a double ring; class toggle (`role=group`, `aria-pressed` and no class swapping); stable loading (width ≤1 px, `aria-busy`, `disabled`, spinner and restore on success/error); double click blocked in stream/live; copy (temporary `Copiado`, `role=status aria-live=polite` announcement and disabled while loading/error); contributors without `span.btn-*` or nested interactive controls; history/terminal icons (16 px, `data_object` instead of `{ }`); dropzone copy asserted (“seleccionar” in `#dropzone-text`/`#fileName`); clipboard error (API missing, throws or rejects) without exception or `alert()` and with visible `text-error` status; legacy Live focus (`#startBtn`→`#stopBtn`→`#startBtn`, return after failure and no external focus stealing); History and Terminal logs empty states at `390x844` with scroller visible when data/error; Terminal logs auto-refresh regression with a delayed empty response that does not make the empty state flicker.
+- `e2e/image-async.spec.js` (5 tests): async image contract with mocked API: POST `202 {task_id}` + `X-Idempotency-Key` header, accessible progress bar, retry tolerant to a transient 503, useful error for non-JSON 502, `failed` task, stop without retries on 404 and polling pause/resume with `visibilitychange`.
 - `e2e/accessibility.spec.js`: controls with accessible names, keyboard focus (including checkbox and range with a single orange ring), touch targets ≥ 24 px, single `h1`, heading hierarchy without skips, decorative icons with `aria-hidden`, native `<dialog>` modals, focusable dropzones and tables with `caption`/`scope`.
 
 ### Button contract (updated 2026-12-27)
@@ -190,6 +193,12 @@ Files:
 - **Shared constants (obs. 6):** `e2e/fixtures.js` exports `BUTTON_COLORS`, `BUTTON_METRICS`, `FOCUS_RING`, `EXPECTED_FOCUS` and `contrastRatio`; `buttons.spec.js`, `model-info.spec.js`, `consistency.spec.js` and `helpers.js` consume them, with no line-number references; DEF-1 comment updated. In the final pass no unused keys remain (`ghostMutedFg`, `onSurface` and `toggleSelectedHoverBg` are consumed in assertions for `.modal-close`, `.btn-secondary` and selected toggle hover) and `BUTTON_METRICS.dropzone.radius = 16`.
 - **Terminal logs stability (note 2):** `static/js/terminal_logs.js` no longer calls `setLogsEmpty(false)` at the start of `loadLogs`; the empty state does not flicker with auto-refresh and a slow API (manually verified at 3.2 s and by E2E test).
 - **DEF-1:** `static/fonts/fonts.css` defines `.material-symbols-outlined` in `@layer components` so `text-*` utilities work; detected and fixed before the final suite rerun.
+
+### Async image (TASK-034)
+
+- `POST /analyze-image` responds `202 {"task_id": ...}`; inference and persistence run in the background and are queried with `GET /tasks/{task_id}` (states `queued`, `processing`, `completed`, `failed`).
+- `static/js/images.js` uses `AbortController`, an `X-Idempotency-Key` stable per attempt, safe JSON parsing, polling retries for transient failures, stops on 404/`failed`, pauses when the tab is hidden (`visibilitychange`), has a total timeout with a clear message and guarantees loading/progress cleanup.
+- `templates/images.html` includes an accessible progress bar (`role="progressbar"`, `aria-valuenow`) and textual status.
 
 ### Commands
 
@@ -223,11 +232,12 @@ Useful environment variables: `PW_HEADLESS=1`, `PW_SLOWMO`, `PW_TEST_TIMEOUT`, `
 
 ### Recorded results (2026-12-27)
 
-- **Corrective pass and final notes:** all 6 observations from the initial `final-review` were closed and, in the final pass, notes 2–4 (Terminal logs empty state without flicker, fixtures without dead keys and asserted 16 px dropzone radius); notes 1 and 5 from the final pass remain pending. Final QA green.
+- **Corrective pass and final notes:** all 6 observations from the initial `final-review` were closed, along with all 5 notes from the final pass (r4 references in docs, Terminal logs empty state without flicker, fixtures without dead keys, asserted 16 px dropzone radius and 2026-12-27 notes in the task cards); final verdict APPROVED with no pending observations. Final QA green.
 - **Backend/regression:** no backend changes; `.\venv\Scripts\python.exe -m pytest tests/test_model_info.py tests/test_dynamic_models_api.py -q` → 13 passed; `.\venv\Scripts\python.exe -m pytest tests/ -q` → 176 passed, 10 deselected, 6 warnings (`datetime.utcnow()`). `/models` contract intact.
 - **Build:** `npm run build` OK (`tailwindcss v4.3.2`).
 - **E2E headless:** `node scripts/run_e2e.mjs --headless` → 103 passed, 0 failed, 0 omitted (3.0m, exit 0); log `test-results/final-e2e-headless-r4.log`. `e2e/buttons.spec.js` goes from 27 to 28 tests (+1: auto-refresh regression without flicker; dropzone radius is integrated into the view tests); E2E total 103.
 - **E2E with visible window:** `node scripts/run_e2e.mjs` → 103 passed, 0 failed, 0 omitted (5.5m, exit 0); log `test-results/final-e2e-headed-r4.log`.
+- **TASK-034 — async image:** `POST /analyze-image` → `202 {task_id}` + `GET /tasks/{task_id}` polling; `pytest tests/ -q` → 180 passed, 10 deselected, 6 warnings (focused 58 passed); `npm run build` OK with no `tailwind.css` changes; `node scripts/run_e2e.mjs --headless` → 108 passed, 0 failed, 0 omitted (log `test-results/task-034-e2e-headless.log`), with 5 new tests in `e2e/image-async.spec.js`. Pending: real mobile/VPS upload test with slow network and user approval.
 - **DEF-1:** remains resolved (`static/fonts/fonts.css` in `@layer components`); the button icon `!important` rules in `layout.css` are documented as a safeguard against `text-*` utilities.
 
 ### Generated evidence

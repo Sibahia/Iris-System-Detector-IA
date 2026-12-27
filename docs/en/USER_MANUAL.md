@@ -28,7 +28,8 @@ Main page with quick access to all features.
 2. Select a model (optional); **Ver detalles del modelo** opens its information card
 3. Adjust confidence threshold (optional)
 4. Click **Iniciar análisis**
-5. View immediate results: persons, weapons, objects, risk level
+5. Wait for the progress bar (upload, queue and processing)
+6. View results: persons, weapons, objects, risk level
 
 ### Real-Time Monitoring (`/stream-analysis`) and classic view (`/live`)
 

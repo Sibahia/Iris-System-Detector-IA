@@ -2,7 +2,15 @@
   'use strict';
 
   let currentResult = null;
+  let currentIdempotencyKey = null;
+  let activeAnalysis = null;
   const ALLOWED_IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp'];
+  const IMAGE_POLL_INTERVAL_MS = 1000;
+  const IMAGE_POLL_REQUEST_TIMEOUT_MS = 15000;
+  const IMAGE_POLL_MAX_RETRIES = 3;
+  const IMAGE_POLL_RETRY_DELAY_MS = 1000;
+  const IMAGE_UPLOAD_TIMEOUT_MS = 120000;
+  const IMAGE_TOTAL_TIMEOUT_MS = 180000;
 
   function escapeHtml(value) {
     return String(value ?? '')
@@ -29,6 +37,7 @@
       const file = fileInput.files[0];
       if (!file) return;
 
+      currentIdempotencyKey = null;
       const ext = '.' + file.name.split('.').pop().toLowerCase();
       if (ALLOWED_IMAGE_EXTS.indexOf(ext) === -1) {
         showError('Tipo de archivo no permitido. Formatos aceptados: JPG, PNG, GIF, BMP y WEBP.');
@@ -95,7 +104,264 @@
     btn.addEventListener('click', handleAnalyze);
   }
 
+  function createAnalysisError(message, code) {
+    const error = new Error(message);
+    if (code) error.code = code;
+    return error;
+  }
+
+  function totalTimeoutError() {
+    return createAnalysisError(
+      'El análisis tardó demasiado tiempo. Revisa tu conexión e inténtalo de nuevo.',
+      'TOTAL_TIMEOUT'
+    );
+  }
+
+  function abortedError() {
+    const error = createAnalysisError('Análisis cancelado.', 'ABORTED');
+    error.name = 'AbortError';
+    return error;
+  }
+
+  function createIdempotencyKey() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+      return window.crypto.randomUUID();
+    }
+    return 'img-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+  }
+
+  function parseJsonText(text) {
+    if (!text) return { ok: false, data: null };
+    try {
+      return { ok: true, data: JSON.parse(text) };
+    } catch (error) {
+      return { ok: false, data: null };
+    }
+  }
+
+  function getResponseError(result, fallback) {
+    const data = result && result.parsed && result.parsed.ok ? result.parsed.data : null;
+    if (data && typeof data.detail === 'string' && data.detail.trim()) {
+      return data.detail;
+    }
+    const status = result && result.response ? result.response.status : 0;
+    if (status === 502 || status === 504) {
+      return 'El servidor no respondió correctamente (HTTP ' + status + '). Intenta de nuevo en unos minutos.';
+    }
+    if (result && result.parsed && !result.parsed.ok) {
+      return 'El servidor devolvió una respuesta no válida (HTTP ' + status + '). Intenta de nuevo.';
+    }
+    return fallback || ('No se pudo completar el análisis (HTTP ' + status + ').');
+  }
+
+  function createAnalysisRun() {
+    const controller = new AbortController();
+    const run = {
+      controller: controller,
+      signal: controller.signal,
+      timedOut: false,
+      timer: null,
+    };
+    run.timer = setTimeout(function () {
+      run.timedOut = true;
+      controller.abort();
+    }, IMAGE_TOTAL_TIMEOUT_MS);
+    return run;
+  }
+
+  async function fetchJsonWithTimeout(run, url, options, timeoutMs) {
+    const requestController = new AbortController();
+    let requestTimedOut = false;
+    function abortFromRun() {
+      requestController.abort();
+    }
+    if (run.signal.aborted) {
+      requestController.abort();
+    } else {
+      run.signal.addEventListener('abort', abortFromRun, { once: true });
+    }
+    const timer = setTimeout(function () {
+      requestTimedOut = true;
+      requestController.abort();
+    }, timeoutMs);
+    try {
+      const response = await fetch(
+        url,
+        Object.assign({}, options || {}, { signal: requestController.signal })
+      );
+      const text = await response.text();
+      return { response: response, text: text, parsed: parseJsonText(text) };
+    } catch (error) {
+      if (run.timedOut) throw totalTimeoutError();
+      if (requestTimedOut) {
+        throw createAnalysisError(
+          'La solicitud tardó demasiado. Revisa tu conexión e inténtalo de nuevo.',
+          'REQUEST_TIMEOUT'
+        );
+      }
+      if (run.signal.aborted) throw abortedError();
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      run.signal.removeEventListener('abort', abortFromRun);
+    }
+  }
+
+  function wait(delayMs, run) {
+    return new Promise(function (resolve, reject) {
+      if (run.signal.aborted) {
+        reject(run.timedOut ? totalTimeoutError() : abortedError());
+        return;
+      }
+      let settled = false;
+      let timer = null;
+      function cleanup() {
+        clearTimeout(timer);
+        run.signal.removeEventListener('abort', onAbort);
+      }
+      function finish() {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve();
+      }
+      function onAbort() {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(run.timedOut ? totalTimeoutError() : abortedError());
+      }
+      timer = setTimeout(finish, delayMs);
+      run.signal.addEventListener('abort', onAbort, { once: true });
+    });
+  }
+
+  function waitUntilVisible(run) {
+    if (document.visibilityState !== 'hidden') return Promise.resolve();
+    return new Promise(function (resolve, reject) {
+      if (run.signal.aborted) {
+        reject(run.timedOut ? totalTimeoutError() : abortedError());
+        return;
+      }
+      function cleanup() {
+        document.removeEventListener('visibilitychange', onVisibility);
+        run.signal.removeEventListener('abort', onAbort);
+      }
+      function onVisibility() {
+        if (document.visibilityState !== 'hidden') {
+          cleanup();
+          resolve();
+        }
+      }
+      function onAbort() {
+        cleanup();
+        reject(run.timedOut ? totalTimeoutError() : abortedError());
+      }
+      document.addEventListener('visibilitychange', onVisibility);
+      run.signal.addEventListener('abort', onAbort, { once: true });
+    });
+  }
+
+  async function pollImageTask(taskId, run) {
+    let consecutiveFailures = 0;
+    const taskUrl = '/tasks/' + encodeURIComponent(taskId);
+
+    while (!run.signal.aborted) {
+      await waitUntilVisible(run);
+      let result;
+      try {
+        result = await fetchJsonWithTimeout(
+          run,
+          taskUrl,
+          { headers: { Accept: 'application/json' } },
+          IMAGE_POLL_REQUEST_TIMEOUT_MS
+        );
+      } catch (error) {
+        if (
+          error &&
+          (error.code === 'TOTAL_TIMEOUT' ||
+            error.code === 'ABORTED' ||
+            error.name === 'AbortError')
+        ) {
+          throw error;
+        }
+        consecutiveFailures += 1;
+        if (consecutiveFailures > IMAGE_POLL_MAX_RETRIES) {
+          throw createAnalysisError(
+            (error && error.message) || 'Se perdió la conexión mientras se procesaba la imagen.',
+            'POLL_FAILED'
+          );
+        }
+        await wait(IMAGE_POLL_RETRY_DELAY_MS * consecutiveFailures, run);
+        continue;
+      }
+
+      const status = result.response.status;
+      if (status === 404) {
+        throw createAnalysisError(
+          'El análisis ya no está disponible. Vuelve a intentarlo.',
+          'TASK_NOT_FOUND'
+        );
+      }
+      if (!result.response.ok) {
+        const message = getResponseError(result, 'No se pudo consultar el estado del análisis.');
+        const retryable = status === 408 || status === 429 || status >= 500;
+        if (!retryable || consecutiveFailures >= IMAGE_POLL_MAX_RETRIES) {
+          throw createAnalysisError(message, 'POLL_HTTP');
+        }
+        consecutiveFailures += 1;
+        await wait(IMAGE_POLL_RETRY_DELAY_MS * consecutiveFailures, run);
+        continue;
+      }
+      if (!result.parsed.ok || !result.parsed.data || typeof result.parsed.data !== 'object') {
+        consecutiveFailures += 1;
+        if (consecutiveFailures > IMAGE_POLL_MAX_RETRIES) {
+          throw createAnalysisError(
+            getResponseError(result, 'El servidor devolvió una respuesta no válida.'),
+            'POLL_INVALID'
+          );
+        }
+        await wait(IMAGE_POLL_RETRY_DELAY_MS * consecutiveFailures, run);
+        continue;
+      }
+
+      consecutiveFailures = 0;
+      const task = result.parsed.data;
+      if (task.status === 'queued' || task.status === 'processing') {
+        const value = task.status === 'queued'
+          ? 5
+          : Math.max(10, Number(task.progress) || 0);
+        setProgress(value, task.status === 'queued' ? 'En cola…' : 'Procesando…');
+        await wait(IMAGE_POLL_INTERVAL_MS, run);
+        continue;
+      }
+      if (task.status === 'completed') {
+        if (!task.result) {
+          throw createAnalysisError(
+            'El análisis terminó sin devolver un resultado.',
+            'EMPTY_RESULT'
+          );
+        }
+        setProgress(100, 'Completado');
+        return task.result;
+      }
+      if (task.status === 'failed') {
+        throw createAnalysisError(
+          task.error || 'El análisis no pudo completarse.',
+          'TASK_FAILED'
+        );
+      }
+      throw createAnalysisError(
+        'El servidor devolvió un estado de tarea desconocido.',
+        'UNKNOWN_STATUS'
+      );
+    }
+    throw run.timedOut ? totalTimeoutError() : abortedError();
+  }
+
   async function handleAnalyze() {
+    if (activeAnalysis) return;
+
     const fileInput = document.getElementById('image-input');
     const file = fileInput.files[0];
     if (!file) {
@@ -107,7 +373,14 @@
     const modelSelect = document.getElementById('model-select');
     const modelName = modelSelect ? modelSelect.value : '';
 
+    if (!currentIdempotencyKey) currentIdempotencyKey = createIdempotencyKey();
+    const idempotencyKey = currentIdempotencyKey;
+
+    const run = createAnalysisRun();
+    activeAnalysis = run;
     showLoading(true);
+    hideError();
+    showProgress('Subiendo imagen…');
 
     const formData = new FormData();
     formData.append('file', file);
@@ -116,18 +389,55 @@
     if (modelName) url += '&model_name=' + encodeURIComponent(modelName);
 
     try {
-      const response = await fetch(url, { method: 'POST', body: formData });
-      if (!response.ok) {
-        const errorData = await response.json().catch(function () { return {}; });
-        throw new Error(errorData.detail || 'No se pudo completar el análisis.');
+      const upload = await fetchJsonWithTimeout(
+        run,
+        url,
+        {
+          method: 'POST',
+          body: formData,
+          headers: { 'X-Idempotency-Key': idempotencyKey },
+        },
+        IMAGE_UPLOAD_TIMEOUT_MS
+      );
+
+      if (!upload.response.ok) {
+        throw createAnalysisError(
+          getResponseError(upload, 'No se pudo completar el análisis.'),
+          'UPLOAD_FAILED'
+        );
       }
-      const data = await response.json();
-      currentResult = data;
-      displayResults(data);
+
+      const data = upload.parsed.data;
+      if (!upload.parsed.ok || !data || !data.task_id) {
+        throw createAnalysisError(
+          getResponseError(upload, 'El servidor no devolvió una tarea de análisis válida.'),
+          'UPLOAD_INVALID'
+        );
+      }
+
+      setProgress(10, 'En cola…');
+      const result = await pollImageTask(data.task_id, run);
+      currentResult = result;
+      currentIdempotencyKey = null;
+      displayResults(result);
     } catch (error) {
-      showError(error.message || 'Error de conexión con el servidor.');
+      const code = error && error.code;
+      if (
+        code === 'TASK_FAILED' ||
+        code === 'TASK_NOT_FOUND' ||
+        code === 'UPLOAD_FAILED' ||
+        code === 'UPLOAD_INVALID' ||
+        code === 'EMPTY_RESULT' ||
+        code === 'UNKNOWN_STATUS'
+      ) {
+        currentIdempotencyKey = null;
+      }
+      showError((error && error.message) || 'Error de conexión con el servidor.');
     } finally {
+      clearTimeout(run.timer);
+      activeAnalysis = null;
       showLoading(false);
+      hideProgress();
     }
   }
 
@@ -367,6 +677,31 @@
     btn.disabled = false;
     btn.removeAttribute('aria-busy');
     btn.style.minWidth = '';
+  }
+
+  function setProgress(value, text) {
+    const container = document.getElementById('image-progress');
+    const bar = document.getElementById('image-progress-bar');
+    const textEl = document.getElementById('image-progress-text');
+    const track = bar ? bar.parentElement : null;
+    const numeric = Math.max(0, Math.min(100, Number(value) || 0));
+    if (container) container.classList.remove('hidden');
+    if (bar) bar.style.width = numeric + '%';
+    if (track && track.hasAttribute('role')) {
+      track.setAttribute('aria-valuenow', String(Math.round(numeric)));
+    }
+    if (textEl) {
+      textEl.textContent = (text ? text + ' · ' : '') + Math.round(numeric) + '%';
+    }
+  }
+
+  function showProgress(text) {
+    setProgress(0, text || 'Subiendo imagen…');
+  }
+
+  function hideProgress() {
+    const container = document.getElementById('image-progress');
+    if (container) container.classList.add('hidden');
   }
 
   async function init() {

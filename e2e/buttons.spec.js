@@ -47,6 +47,14 @@ const PACING = process.env.PW_HEADLESS === '1' ? 1 : 3;
 const wait = (ms) =>
   new Promise((resolve) => setTimeout(resolve, Math.round(ms * PACING)));
 
+function createGate() {
+  let release;
+  const promise = new Promise((resolve) => {
+    release = resolve;
+  });
+  return { promise, release };
+}
+
 const IMAGE_RESULT = {
   is_anomaly: false,
   risk_level: 'normal',
@@ -984,14 +992,23 @@ test.describe('Contrato de botones y controles', () => {
 
       // --- Imagen: éxito ---
       await page.unroute('**/analyze-image*').catch(() => {});
+      await page.unroute('**/tasks/image-task-loading').catch(() => {});
+      const imageSuccessGate = createGate();
       await page.route('**/analyze-image*', async (route) => {
-        await wait(500);
+        await imageSuccessGate.promise;
         await route.fulfill({
-          status: 200,
+          status: 202,
           contentType: 'application/json',
-          body: JSON.stringify(IMAGE_RESULT),
+          body: JSON.stringify({ task_id: 'image-task-loading' }),
         });
       });
+      await page.route('**/tasks/image-task-loading', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ status: 'completed', progress: 100, result: IMAGE_RESULT }),
+        })
+      );
       await page.goto('/image-analysis', { waitUntil: 'load' });
       await waitForRouteReady(page, ROUTE_BY_SLUG['image-analysis']);
       await page.locator('#image-input').setInputFiles({
@@ -1016,6 +1033,7 @@ test.describe('Contrato de botones y controles', () => {
       expect(imageDuring.spinnerHidden).toBe('true');
       expect(imageDuring.minWidth).not.toBe('');
 
+      imageSuccessGate.release();
       await expect(page.locator('#results-section')).toBeVisible({
         timeout: 10_000,
       });
@@ -1030,8 +1048,9 @@ test.describe('Contrato de botones y controles', () => {
 
       // --- Imagen: error ---
       await page.unroute('**/analyze-image*');
+      const imageErrorGate = createGate();
       await page.route('**/analyze-image*', async (route) => {
-        await wait(400);
+        await imageErrorGate.promise;
         await route.fulfill({
           status: 500,
           contentType: 'application/json',
@@ -1047,6 +1066,7 @@ test.describe('Contrato de botones y controles', () => {
         Math.abs(imageErrorBefore.width - imageErrorDuring.width),
         `${viewport.name}: imagen mantiene ancho durante el error`
       ).toBeLessThanOrEqual(1);
+      imageErrorGate.release();
       await expect(page.locator('#error-message')).toBeVisible({ timeout: 10_000 });
       await expect(page.locator('#error-message')).toContainText('Fallo simulado');
       await expect(imageBtn).toBeEnabled();
@@ -1058,8 +1078,9 @@ test.describe('Contrato de botones y controles', () => {
       // --- Stream: éxito ---
       await page.unroute('**/live/start').catch(() => {});
       await page.unroute('**/live/stop').catch(() => {});
+      const streamSuccessGate = createGate();
       await page.route('**/live/start', async (route) => {
-        await wait(800);
+        await streamSuccessGate.promise;
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
@@ -1094,6 +1115,7 @@ test.describe('Contrato de botones y controles', () => {
         `buttons-states-loading-stream-${viewport.file}.png`,
         startMonitoring
       );
+      streamSuccessGate.release();
       await expect(startMonitoring).toContainText(/Detener monitoreo/i, {
         timeout: 10_000,
       });
@@ -1116,8 +1138,9 @@ test.describe('Contrato de botones y controles', () => {
 
       // --- Stream: error ---
       await page.unroute('**/live/start');
+      const streamErrorGate = createGate();
       await page.route('**/live/start', async (route) => {
-        await wait(450);
+        await streamErrorGate.promise;
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
@@ -1136,6 +1159,7 @@ test.describe('Contrato de botones y controles', () => {
         Math.abs(streamErrorBefore.width - streamErrorDuring.width),
         `${viewport.name}: stream mantiene ancho durante el error`
       ).toBeLessThanOrEqual(1);
+      streamErrorGate.release();
       await expect(page.locator('#stream-error-message')).toBeVisible({
         timeout: 10_000,
       });
@@ -1151,8 +1175,10 @@ test.describe('Contrato de botones y controles', () => {
       // --- Live legado: éxito (start y stop) ---
       await page.unroute('**/live/start');
       await page.unroute('**/live/stop');
+      const liveStartGate = createGate();
+      const liveStopGate = createGate();
       await page.route('**/live/start', async (route) => {
-        await wait(600);
+        await liveStartGate.promise;
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
@@ -1160,7 +1186,7 @@ test.describe('Contrato de botones y controles', () => {
         });
       });
       await page.route('**/live/stop', async (route) => {
-        await wait(600);
+        await liveStopGate.promise;
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
@@ -1183,6 +1209,7 @@ test.describe('Contrato de botones y controles', () => {
         Math.abs(liveBefore.width - liveDuring.width),
         `${viewport.name}: live mantiene ancho al conectar`
       ).toBeLessThanOrEqual(1);
+      liveStartGate.release();
       await expect(stopBtn).toBeVisible({ timeout: 10_000 });
       await expect(startBtn).toBeEnabled();
       await expect(startBtn).not.toHaveAttribute('aria-busy', 'true');
@@ -1200,6 +1227,7 @@ test.describe('Contrato de botones y controles', () => {
         Math.abs(stopBefore.width - stopDuring.width),
         `${viewport.name}: live mantiene ancho al desconectar`
       ).toBeLessThanOrEqual(1);
+      liveStopGate.release();
       await expect(startBtn).toBeVisible({ timeout: 10_000 });
       await expect(stopBtn).toBeHidden();
       await expect(stopBtn).toBeEnabled();
@@ -1208,8 +1236,9 @@ test.describe('Contrato de botones y controles', () => {
 
       // --- Live legado: error ---
       await page.unroute('**/live/start');
+      const liveErrorGate = createGate();
       await page.route('**/live/start', async (route) => {
-        await wait(450);
+        await liveErrorGate.promise;
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
@@ -1228,6 +1257,7 @@ test.describe('Contrato de botones y controles', () => {
         Math.abs(liveErrorBefore.width - liveErrorDuring.width),
         `${viewport.name}: live mantiene ancho durante el error`
       ).toBeLessThanOrEqual(1);
+      liveErrorGate.release();
       await expect(page.locator('#live-error-message')).toBeVisible({
         timeout: 10_000,
       });
@@ -1252,7 +1282,7 @@ test.describe('Contrato de botones y controles', () => {
     const counts = { start: 0, stop: 0 };
     await page.route('**/live/start', async (route) => {
       counts.start += 1;
-      await wait(700);
+      await wait(2000);
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -1261,7 +1291,7 @@ test.describe('Contrato de botones y controles', () => {
     });
     await page.route('**/live/stop', async (route) => {
       counts.stop += 1;
-      await wait(700);
+      await wait(2000);
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -1337,8 +1367,9 @@ test.describe('Contrato de botones y controles', () => {
 
       // --- Historial: modal JSON ---
       await page.unroute('**/record-detail/**').catch(() => {});
+      const recordDetailGate = createGate();
       await page.route('**/record-detail/**', async (route) => {
-        await wait(600);
+        await recordDetailGate.promise;
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
@@ -1359,6 +1390,7 @@ test.describe('Contrato de botones y controles', () => {
       // Deshabilitado mientras carga el detalle.
       await expect(copyBtn).toBeDisabled();
       await expect(page.locator('#json-detail-content')).toContainText('Cargando…');
+      recordDetailGate.release();
       await expect(copyBtn).toBeEnabled({ timeout: 10_000 });
       await expect(page.locator('#json-detail-content')).toContainText('class_groups');
       await expect(copyBtn).toHaveClass(/btn-secondary btn-sm/);
@@ -1416,8 +1448,9 @@ test.describe('Contrato de botones y controles', () => {
 
       // --- Terminal logs: Copiar todo deshabilitado al cargar y si falla ---
       await page.unroute('**/api/logs*').catch(() => {});
+      const logsGate = createGate();
       await page.route('**/api/logs*', async (route) => {
-        await wait(800);
+        await logsGate.promise;
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
@@ -1439,6 +1472,7 @@ test.describe('Contrato de botones y controles', () => {
       const copyAll = page.locator('#copy-logs-btn');
       const copyAllStatus = page.locator('#copy-logs-status');
       await expect(copyAll).toBeDisabled();
+      logsGate.release();
       await expect(copyAll).toBeEnabled({ timeout: 10_000 });
       await expect(page.locator('#logs-body')).toContainText('Servidor iniciado');
       await expect(copyAllStatus).toHaveAttribute('role', 'status');

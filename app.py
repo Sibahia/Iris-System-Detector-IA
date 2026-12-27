@@ -536,6 +536,7 @@ def _cleanup_expired_tasks():
 _video_semaphore = threading.Semaphore(2)
 _image_semaphore = threading.Semaphore(1)
 _stream_semaphore = threading.Semaphore(2)
+IMAGE_TASK_ACQUIRE_TIMEOUT = 30
 
 IDEMPOTENCY_TTL = 3600
 _idempotency_cache: Dict[str, Dict[str, Any]] = {}
@@ -719,6 +720,123 @@ def run_analysis_task(
                 os.unlink(file_path)
             except:
                 pass
+
+
+def run_image_analysis_task(
+    task_id: str,
+    temp_path: str,
+    output_path: str,
+    crowd_threshold: int,
+    confidence: float,
+    original_filename: str,
+    model_name: str,
+    model_path: str,
+):
+    """Ejecuta el análisis de imagen fuera del event loop y actualiza TASKS."""
+    acquired = False
+    try:
+        if not _image_semaphore.acquire(timeout=IMAGE_TASK_ACQUIRE_TIMEOUT):
+            TASKS[task_id]["status"] = "failed"
+            TASKS[task_id]["error"] = (
+                "Servidor ocupado, el análisis de imagen está en curso. Intente nuevamente."
+            )
+            logger.warning(json.dumps({
+                "event": "analysis_rejected",
+                "type": "image",
+                "filename": original_filename,
+                "reason": "concurrency_limit",
+            }))
+            return
+
+        acquired = True
+        TASKS[task_id]["status"] = "processing"
+        TASKS[task_id]["progress"] = 10
+
+        from detection.image_detector import get_image_detector
+
+        detector = get_image_detector(
+            model_path=model_path,
+            default_confidence=confidence,
+            crowd_threshold=crowd_threshold,
+            device=DEVICE,
+        )
+        TASKS[task_id]["progress"] = 40
+
+        raw_results = detector.process_image(
+            temp_path,
+            output_path,
+            confidence,
+            original_filename=original_filename,
+        )
+        TASKS[task_id]["progress"] = 80
+
+        # Calcular porcentaje de riesgo analogo al pipeline de videos
+        risk_level = raw_results["risk_level"]
+        weapon_count = raw_results.get("weapons_count", 0)
+        persons_count = raw_results.get("persons_count", 0)
+
+        if risk_level == "alto":
+            severity = min(weapon_count / 5.0, 1.0)
+            if persons_count > 0 and weapon_count > 0:
+                severity = min(severity + 0.1, 1.0)
+            risk_pct = round(71 + severity * 24)
+        elif raw_results.get("is_anomaly"):
+            risk_pct = round(41 + 29)
+        else:
+            risk_pct = round(1 + 10)
+
+        # Guardar en base de datos
+        db_id = save_image_analysis(raw_results, risk_percentage=risk_pct)
+
+        # Agregar metadata web complementaria para el frontend
+        raw_results["image_id"] = db_id
+        raw_results["annotated_image_url"] = (
+            f"/static/images/{os.path.basename(output_path)}"
+        )
+        raw_results["risk_percentage"] = risk_pct
+        raw_results["crowd_threshold"] = crowd_threshold
+        raw_results["model_classes"] = (
+            list(detector.model_class_names.values())
+            if hasattr(detector, "model_class_names")
+            else []
+        )
+        raw_results["class_groups"] = compute_class_groups(
+            raw_results.get("model_used", ""),
+            raw_results.get("class_counts", {}),
+            getattr(detector, "model_class_names", {}),
+        )
+
+        TASKS[task_id]["status"] = "completed"
+        TASKS[task_id]["progress"] = 100
+        TASKS[task_id]["result"] = raw_results
+
+        logger.info(json.dumps({
+            "event": "analysis_complete",
+            "type": "image",
+            "filename": original_filename,
+            "model": model_name,
+            "risk_level": risk_level,
+            "risk_percentage": risk_pct,
+            "persons": persons_count,
+            "weapons": weapon_count,
+        }))
+
+    except Exception as e:
+        error_id = str(uuid.uuid4())
+        logger.error(json.dumps({
+            "event": "analysis_failed",
+            "type": "image",
+            "filename": original_filename,
+            "model": model_name,
+            "error_id": error_id,
+            "error": str(e),
+        }))
+        TASKS[task_id]["status"] = "failed"
+        TASKS[task_id]["error"] = f"Ocurrió un error. Reporte el código: {error_id}"
+    finally:
+        if acquired:
+            _image_semaphore.release()
+        _remove_temp_file(temp_path)
 
 
 class HealthResponse(BaseModel):
@@ -1017,8 +1135,9 @@ async def delete_history_item(video_id: int):
 # STATIC IMAGE INFERENCE ENDPOINTS (CON SOPORTE PARA CARPETA MODELS/)
 # =====================================================================
 
-@app.post("/analyze-image")
+@app.post("/analyze-image", status_code=202)
 async def analyze_image(
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     crowd_threshold: int = Query(5),
     confidence: float = Query(CONFIDENCE_THRESHOLD),
@@ -1047,7 +1166,7 @@ async def analyze_image(
             )
 
         validate_upload(header, safe_filename, file.content_type or "", "image")
-        _validate_image_file(temp_path)
+        await asyncio.to_thread(_validate_image_file, temp_path)
     except HTTPException:
         _remove_temp_file(temp_path)
         raise
@@ -1056,104 +1175,51 @@ async def analyze_image(
         logger.error("No se pudo guardar la imagen", exc_info=True)
         raise HTTPException(500, "No se pudo guardar la imagen")
 
-    # Configurar rutas de salida fijas
-    unique_id = str(uuid.uuid4())
-    output_filename = f"out_{unique_id}{ext}"
+    task_id = str(uuid.uuid4())
+    output_filename = f"out_{task_id}{ext}"
     output_path = os.path.join(IMAGES_DIR, output_filename)
 
+    handed_off = False
     try:
-        from detection.image_detector import get_image_detector
+        TASKS[task_id] = {
+            "status": "queued",
+            "progress": 0,
+            "result": None,
+            "error": None,
+            "created_at": time.time(),
+        }
 
-        if not _image_semaphore.acquire(blocking=False):
-            logger.warning(json.dumps({
-                "event": "analysis_rejected",
-                "type": "image",
-                "filename": safe_filename,
-                "reason": "concurrency_limit",
-            }))
-            raise HTTPException(503, "Servidor ocupado, intente nuevamente")
-
-        try:
-            detector = get_image_detector(
-                model_path=model_path,
-                default_confidence=confidence,
-                crowd_threshold=crowd_threshold,
-                device=DEVICE
-            )
-
-            raw_results = await asyncio.to_thread(
-                detector.process_image,
-                temp_path,
-                output_path,
-                confidence,
-                original_filename=safe_filename,
-            )
-        finally:
-            _image_semaphore.release()
-        
-        # Calcular porcentaje de riesgo analogo al pipeline de videos
-        risk_level = raw_results["risk_level"]
-        weapon_count = raw_results.get("weapons_count", 0)
-        persons_count = raw_results.get("persons_count", 0)
-
-        if risk_level == "alto":
-            severity = min(weapon_count / 5.0, 1.0)
-            if persons_count > 0 and weapon_count > 0:
-                severity = min(severity + 0.1, 1.0)
-            risk_pct = round(71 + severity * 24)
-        elif raw_results.get("is_anomaly"):
-            risk_pct = round(41 + 29)
-        else:
-            risk_pct = round(1 + 10)
-
-        # Guardar en base de datos
-        db_id = save_image_analysis(raw_results, risk_percentage=risk_pct)
-        
-        # Agregar metadata web complementaria para el frontend
-        raw_results["image_id"] = db_id
-        raw_results["annotated_image_url"] = f"/static/images/{output_filename}"
-
-        raw_results["risk_percentage"] = risk_pct
-        raw_results["crowd_threshold"] = crowd_threshold
-        raw_results["model_classes"] = list(detector.model_class_names.values()) if hasattr(detector, 'model_class_names') else []
-        raw_results["class_groups"] = compute_class_groups(
-            raw_results.get("model_used", ""),
-            raw_results.get("class_counts", {}),
-            getattr(detector, 'model_class_names', {})
+        background_tasks.add_task(
+            run_image_analysis_task,
+            task_id,
+            temp_path,
+            output_path,
+            crowd_threshold,
+            confidence,
+            safe_filename,
+            selected_model,
+            model_path,
         )
+        # The background task now owns the temporary file and removes it in its finally block.
+        handed_off = True
 
+        result = {"task_id": task_id}
         if x_idempotency_key:
-            _store_result(x_idempotency_key, raw_results)
+            _store_result(x_idempotency_key, result)
 
         logger.info(json.dumps({
-            "event": "analysis_complete",
+            "event": "analysis_queued",
             "type": "image",
             "filename": safe_filename,
             "model": selected_model,
-            "risk_level": risk_level,
-            "risk_percentage": risk_pct,
-            "persons": persons_count,
-            "weapons": weapon_count,
+            "task_id": task_id,
         }))
 
-        return raw_results
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        error_id = str(uuid.uuid4())
-        logger.error(json.dumps({
-            "event": "analysis_failed",
-            "type": "image",
-            "filename": safe_filename,
-            "model": selected_model,
-            "error_id": error_id,
-            "error": str(e),
-        }))
-        raise HTTPException(500, f"Ocurrió un error. Reporte el código: {error_id}")
+        return result
     finally:
-        _remove_temp_file(temp_path)
-
+        if not handed_off:
+            TASKS.pop(task_id, None)
+            _remove_temp_file(temp_path)
 
 @app.get("/image-history")
 async def get_image_history(limit: int = Query(50), offset: int = Query(0)):

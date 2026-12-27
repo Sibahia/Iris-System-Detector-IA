@@ -3,6 +3,7 @@ import io
 import os
 import sqlite3
 import tempfile
+import uuid
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -239,8 +240,104 @@ def test_analyze_image_passes_original_filename_to_detector(client, tracking_tem
             files={"file": ("foto_prueba.png", _png_bytes(), "application/octet-stream")},
         )
 
-    assert response.status_code == 200
+    assert response.status_code == 202
+    task = client.get(f"/tasks/{response.json()['task_id']}").json()
+    assert task["status"] == "completed"
     assert mock_detector.process_image.call_args.kwargs["original_filename"] == "foto_prueba.png"
+    assert all(not os.path.exists(path) for path in tracking_temps)
+
+
+def test_analyze_image_handoff_keeps_temp_for_background_task(client, tracking_temps):
+    with patch.object(app_module, "run_image_analysis_task") as mock_task:
+        response = client.post(
+            "/analyze-image",
+            files={"file": ("foto.png", _png_bytes(), "image/png")},
+        )
+
+    assert response.status_code == 202
+    payload = response.json()
+    assert set(payload) == {"task_id"}
+    assert tracking_temps
+    assert mock_task.called
+    assert mock_task.call_args[0][0] == payload["task_id"]
+    assert mock_task.call_args[0][1] == tracking_temps[0]
+    assert os.path.exists(tracking_temps[0])
+
+    app_module.TASKS.pop(payload["task_id"], None)
+    os.unlink(tracking_temps[0])
+
+
+def test_analyze_image_background_failure_marks_task_failed(client, tracking_temps):
+    mock_detector = MagicMock()
+    mock_detector.process_image.side_effect = RuntimeError("fallo de inferencia")
+
+    with patch("detection.image_detector.get_image_detector", return_value=mock_detector):
+        response = client.post(
+            "/analyze-image",
+            files={"file": ("foto.png", _png_bytes(), "image/png")},
+        )
+
+    assert response.status_code == 202
+    task = client.get(f"/tasks/{response.json()['task_id']}").json()
+    assert task["status"] == "failed"
+    assert task["error"].startswith("Ocurrió un error. Reporte el código:")
+    assert "fallo de inferencia" not in task["error"]
+    assert all(not os.path.exists(path) for path in tracking_temps)
+
+
+def test_analyze_image_semaphore_timeout_marks_task_failed(client, tracking_temps, monkeypatch):
+    monkeypatch.setattr(app_module, "IMAGE_TASK_ACQUIRE_TIMEOUT", 0)
+    assert app_module._image_semaphore.acquire(blocking=False)
+    try:
+        response = client.post(
+            "/analyze-image",
+            files={"file": ("foto.png", _png_bytes(), "image/png")},
+        )
+    finally:
+        app_module._image_semaphore.release()
+
+    assert response.status_code == 202
+    task = client.get(f"/tasks/{response.json()['task_id']}").json()
+    assert task["status"] == "failed"
+    assert "Servidor ocupado" in task["error"]
+    assert all(not os.path.exists(path) for path in tracking_temps)
+
+
+def test_analyze_image_idempotency_returns_same_task_id(client, tracking_temps):
+    detector_result = {
+        "is_anomaly": False,
+        "risk_level": "normal",
+        "persons_count": 0,
+        "weapons_count": 0,
+        "objects_count": 0,
+    }
+    mock_detector = MagicMock()
+    mock_detector.process_image.return_value = detector_result
+    headers = {"X-Idempotency-Key": f"idem-{uuid.uuid4()}"}
+
+    with (
+        patch("app.save_image_analysis", return_value=7),
+        patch(
+            "detection.image_detector.get_image_detector",
+            return_value=mock_detector,
+        ) as mock_get_detector,
+    ):
+        first = client.post(
+            "/analyze-image",
+            files={"file": ("foto.png", _png_bytes(), "image/png")},
+            headers=headers,
+        )
+        second = client.post(
+            "/analyze-image",
+            files={"file": ("foto.png", _png_bytes(), "image/png")},
+            headers=headers,
+        )
+
+    assert first.status_code == 202
+    assert second.status_code == 202
+    assert first.json()["task_id"] == second.json()["task_id"]
+    assert mock_get_detector.call_count == 1
+    assert len(tracking_temps) == 1
     assert all(not os.path.exists(path) for path in tracking_temps)
 
 

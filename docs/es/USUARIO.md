@@ -28,7 +28,8 @@ Pagina principal con acceso rapido a todas las funcionalidades.
 2. Seleccionar modelo (opcional); **Ver detalles del modelo** abre su ficha
 3. Ajustar umbral de confianza (opcional)
 4. Hacer clic en **Iniciar análisis**
-5. Ver resultados inmediatos: personas, armas, objetos, nivel de riesgo
+5. Esperar la barra de progreso (subida, cola y procesamiento)
+6. Ver resultados: personas, armas, objetos, nivel de riesgo
 
 ### Monitoreo en Tiempo Real (`/stream-analysis`) y vista clasica (`/live`)
 
