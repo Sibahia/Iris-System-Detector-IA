@@ -1,6 +1,14 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
-const { ROUTES, attachErrorCollectors, expectNoErrors, waitForRouteReady } = require('./helpers');
+const {
+  ROUTES,
+  attachErrorCollectors,
+  expectNoErrors,
+  waitForRouteReady,
+  focusWithKeyboard,
+  readActiveFocus,
+  expectVisibleFocus,
+} = require('./helpers');
 
 const MIN_TOUCH_TARGET = 24;
 
@@ -107,7 +115,67 @@ test.describe('Accesibilidad básica', () => {
             }
           }
         }
-        return { missingNames, smallTargets };
+
+        const headings = Array.from(
+          document.querySelectorAll('h1, h2, h3, h4, h5, h6')
+        )
+          .map((heading) => ({
+            level: Number(heading.tagName.slice(1)),
+            text: (heading.textContent || '').trim().slice(0, 50),
+          }))
+          .filter((heading) => heading.text);
+        const h1Count = headings.filter((heading) => heading.level === 1).length;
+        const headingSkips = [];
+        let previousLevel = 0;
+        headings.forEach((heading) => {
+          if (previousLevel && heading.level > previousLevel + 1) {
+            headingSkips.push({ from: previousLevel, to: heading.level, text: heading.text });
+          }
+          previousLevel = heading.level;
+        });
+
+        const iconsMissingAriaHidden = Array.from(
+          document.querySelectorAll('.material-symbols-outlined, svg.icon')
+        )
+          .filter((icon) => icon.getAttribute('aria-hidden') !== 'true')
+          .map((icon) => {
+            if (icon.tagName.toLowerCase() === 'svg') {
+              const use = icon.querySelector('use');
+              return use
+                ? use.getAttribute('href') || use.getAttribute('xlink:href') || 'svg.icon'
+                : 'svg.icon';
+            }
+            return (icon.textContent || '').trim();
+          });
+
+        const legacyDialogs = Array.from(
+          document.querySelectorAll('[role="dialog"]:not(dialog)')
+        ).length;
+
+        // Controles interactivos anidados (HTML inválido y focos ambiguos).
+        const nestedInteractive = Array.from(
+          document.querySelectorAll(
+            'a[href] a[href], a[href] button, a[href] input, a[href] select, a[href] textarea, ' +
+              'button a[href], button button, button input, button select, button textarea, ' +
+              'a[href] [role="button"], button [role="button"]'
+          )
+        ).map((el) => {
+          const parent = el.parentElement;
+          return {
+            child: el.tagName.toLowerCase(),
+            parent: parent ? parent.tagName.toLowerCase() : '',
+          };
+        });
+
+        return {
+          missingNames,
+          smallTargets,
+          h1Count,
+          headingSkips,
+          iconsMissingAriaHidden,
+          legacyDialogs,
+          nestedInteractive,
+        };
       }, { minTouch: MIN_TOUCH_TARGET });
 
       expect(
@@ -117,6 +185,23 @@ test.describe('Accesibilidad básica', () => {
       expect(
         result.smallTargets,
         `${route.path}: objetivos táctiles < ${MIN_TOUCH_TARGET}px: ${JSON.stringify(result.smallTargets)}`
+      ).toEqual([]);
+      expect(result.h1Count, `${route.path}: debe haber un único h1`).toBe(1);
+      expect(
+        result.headingSkips,
+        `${route.path}: jerarquía de encabezados con saltos: ${JSON.stringify(result.headingSkips)}`
+      ).toEqual([]);
+      expect(
+        result.iconsMissingAriaHidden,
+        `${route.path}: iconos decorativos sin aria-hidden: ${JSON.stringify(result.iconsMissingAriaHidden)}`
+      ).toEqual([]);
+      expect(
+        result.legacyDialogs,
+        `${route.path}: quedan modales sin <dialog> nativo`
+      ).toBe(0);
+      expect(
+        result.nestedInteractive,
+        `${route.path}: controles interactivos anidados: ${JSON.stringify(result.nestedInteractive)}`
       ).toEqual([]);
 
       await page.keyboard.press('Tab');
@@ -128,4 +213,57 @@ test.describe('Accesibilidad básica', () => {
       expectNoErrors(errors, `a11y ${route.path}`);
     });
   }
+
+  test('las zonas de carga de imagen y video son controles enfocables con foco visible', async ({
+    page,
+  }) => {
+    for (const [routePath, selector] of [
+      ['/image-analysis', '#dropzone-zone'],
+      ['/video-analysis', '#video-dropzone'],
+    ]) {
+      await page.goto(routePath, { waitUntil: 'load' });
+      const zone = page.locator(selector);
+      await expect(zone).toBeVisible();
+      expect(await zone.evaluate((el) => el.tagName)).toBe('BUTTON');
+      await zone.focus();
+      await expect(zone).toBeFocused();
+
+      // El foco por teclado debe mostrar el anillo naranja compartido.
+      await focusWithKeyboard(page, selector);
+      const focus = await readActiveFocus(page);
+      expectVisibleFocus(focus, `${selector} (${routePath})`);
+    }
+  });
+
+  test('checkbox y range muestran el foco visible naranja', async ({ page }) => {
+    await page.goto('/terminal-logs', { waitUntil: 'load' });
+    await waitForRouteReady(page, ROUTES.find((r) => r.slug === 'terminal-logs'));
+    await focusWithKeyboard(page, '#auto-refresh');
+    const checkboxFocus = await readActiveFocus(page);
+    expectVisibleFocus(checkboxFocus, 'checkbox de actualización automática');
+    expect(checkboxFocus.boxShadow).toBe('none');
+
+    await page.goto('/image-analysis', { waitUntil: 'load' });
+    await waitForRouteReady(page, ROUTES.find((r) => r.slug === 'image-analysis'));
+    await focusWithKeyboard(page, '#confidence-slider');
+    const rangeFocus = await readActiveFocus(page);
+    expectVisibleFocus(rangeFocus, 'slider de confianza');
+    expect(rangeFocus.boxShadow).toBe('none');
+  });
+
+  test('las tablas de historial y logs tienen caption y encabezados con scope', async ({
+    page,
+  }) => {
+    for (const routePath of ['/logs', '/terminal-logs']) {
+      await page.goto(routePath, { waitUntil: 'load' });
+      const table = page.locator('main table').first();
+      await expect(table.locator('caption')).toHaveCount(1);
+      const headers = table.locator('thead th');
+      const count = await headers.count();
+      expect(count).toBeGreaterThan(0);
+      for (let index = 0; index < count; index += 1) {
+        expect(await headers.nth(index).getAttribute('scope')).toBe('col');
+      }
+    }
+  });
 });

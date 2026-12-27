@@ -3,18 +3,19 @@ const { expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const { EXPECTED_FOCUS } = require('./fixtures');
 
 const EVIDENCE_DIR = path.join(__dirname, '..', 'test-results', 'evidence');
 
 const ROUTES = [
   { slug: 'home', path: '/', expectedText: /Selecciona una opción/ },
-  { slug: 'image-analysis', path: '/image-analysis', expectedText: /Analizar Imágenes/ },
-  { slug: 'video-analysis', path: '/video-analysis', expectedText: /Subir Video para Análisis/ },
-  { slug: 'stream-analysis', path: '/stream-analysis', expectedText: /Iniciar Monitoreo/ },
-  { slug: 'live', path: '/live', expectedText: /Monitoreo en Vivo/ },
+  { slug: 'image-analysis', path: '/image-analysis', expectedText: /Analizar imagen/ },
+  { slug: 'video-analysis', path: '/video-analysis', expectedText: /Analizar video/ },
+  { slug: 'stream-analysis', path: '/stream-analysis', expectedText: /Monitoreo en tiempo real/ },
+  { slug: 'live', path: '/live', expectedText: /Monitoreo en vivo/ },
   { slug: 'logs', path: '/logs', expectedText: /Historial/ },
-  { slug: 'terminal-logs', path: '/terminal-logs', expectedText: /Logs del Sistema/ },
-  { slug: 'contributors', path: '/contributors', expectedText: /Contribuciones/ },
+  { slug: 'terminal-logs', path: '/terminal-logs', expectedText: /Logs del sistema/ },
+  { slug: 'contributors', path: '/contributors', expectedText: /Contribuidores/ },
 ];
 
 const MOBILE_VIEWPORTS = [
@@ -24,6 +25,7 @@ const MOBILE_VIEWPORTS = [
 ];
 
 const DESKTOP_VIEWPORT = { name: 'desktop', width: 1440, height: 900 };
+const MOBILE_VIEWPORT = { name: '390x844', width: 390, height: 844 };
 
 function crc32(buffer) {
   let crc = 0xffffffff;
@@ -264,6 +266,96 @@ async function expectNoHorizontalOverflow(page, label) {
   ).toEqual([]);
 }
 
+async function expectDecorativeIconsHidden(page, label) {
+  const visibleUnhidden = await page.evaluate(() => {
+    return Array.from(document.querySelectorAll('.material-symbols-outlined, svg.icon'))
+      .filter((icon) => icon.getAttribute('aria-hidden') !== 'true')
+      .map((icon) => {
+        if (icon.tagName.toLowerCase() === 'svg') {
+          const use = icon.querySelector('use');
+          return use
+            ? use.getAttribute('href') || use.getAttribute('xlink:href') || 'svg.icon'
+            : 'svg.icon';
+        }
+        return (icon.textContent || '').trim();
+      });
+  });
+  expect(
+    visibleUnhidden,
+    `${label}: iconos decorativos sin aria-hidden: ${JSON.stringify(visibleUnhidden)}`
+  ).toEqual([]);
+}
+
+/**
+ * Recorre con Tab hasta que el elemento indicado reciba foco por teclado
+ * (`:focus-visible`). Devuelve true si lo consigue; lanza si se agota el límite.
+ */
+async function focusWithKeyboard(page, selector, options = {}) {
+  const { blur = true, maxTabs = 80 } = options;
+  if (blur) {
+    await page.evaluate(() => {
+      const active = document.activeElement;
+      if (active && active !== document.body && typeof active.blur === 'function') {
+        active.blur();
+      }
+    });
+  }
+  for (let attempt = 0; attempt < maxTabs; attempt += 1) {
+    await page.keyboard.press('Tab');
+    const hit = await page.evaluate((target) => {
+      const active = document.activeElement;
+      if (!active || active === document.body) return false;
+      if (!active.matches || !active.matches(target)) return false;
+      return active.matches(':focus-visible');
+    }, selector);
+    if (hit) return true;
+  }
+  throw new Error(
+    `No se pudo enfocar ${selector} con foco visible usando Tab (${maxTabs} intentos)`
+  );
+}
+
+async function readActiveFocus(page) {
+  return page.evaluate(() => {
+    const el = document.activeElement;
+    if (!el) return null;
+    const style = getComputedStyle(el);
+    const rect = el.getBoundingClientRect();
+    return {
+      tag: el.tagName.toLowerCase(),
+      id: el.id || '',
+      text: (el.innerText || el.getAttribute('aria-label') || '')
+        .trim()
+        .slice(0, 60),
+      focusVisible: el.matches(':focus-visible'),
+      outlineStyle: style.outlineStyle,
+      outlineWidth: style.outlineWidth,
+      outlineColor: style.outlineColor,
+      outlineOffset: style.outlineOffset,
+      boxShadow: style.boxShadow,
+      width: Math.round(rect.width),
+      height: Math.round(rect.height),
+    };
+  });
+}
+
+function expectVisibleFocus(focus, label) {
+  expect(focus, `${label}: no hay elemento activo`).not.toBeNull();
+  expect(focus.focusVisible, `${label}: :focus-visible`).toBe(true);
+  expect(focus.outlineStyle, `${label}: outline-style`).toBe(
+    EXPECTED_FOCUS.outlineStyle
+  );
+  expect(focus.outlineWidth, `${label}: outline-width`).toBe(
+    EXPECTED_FOCUS.outlineWidth
+  );
+  expect(focus.outlineColor, `${label}: outline-color`).toBe(
+    EXPECTED_FOCUS.outlineColor
+  );
+  expect(focus.outlineOffset, `${label}: outline-offset`).toBe(
+    EXPECTED_FOCUS.outlineOffset
+  );
+}
+
 async function takeEvidence(page, filename) {
   fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
   const filePath = path.join(EVIDENCE_DIR, filename);
@@ -282,6 +374,7 @@ async function takeEvidence(page, filename) {
       { timeout: 4000 }
     )
     .catch(() => {});
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: filePath, fullPage: true });
   return filePath;
 }
@@ -290,6 +383,8 @@ module.exports = {
   ROUTES,
   MOBILE_VIEWPORTS,
   DESKTOP_VIEWPORT,
+  MOBILE_VIEWPORT,
+  EXPECTED_FOCUS,
   SAMPLE_IMAGE_DATA_URI,
   SAMPLE_IMAGE_BUFFER,
   EVIDENCE_DIR,
@@ -298,5 +393,9 @@ module.exports = {
   waitForRouteReady,
   measureOverflow,
   expectNoHorizontalOverflow,
+  expectDecorativeIconsHidden,
+  focusWithKeyboard,
+  readActiveFocus,
+  expectVisibleFocus,
   takeEvidence,
 };

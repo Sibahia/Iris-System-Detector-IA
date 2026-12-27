@@ -133,9 +133,17 @@ X-Idempotency-Key: <uuid> (optional)
 | `confidence` | float | No | 0.5 | Confidence threshold |
 | `model_name` | string | No | best.pt | Model to use |
 
-**Response 200:** Full analysis result (synchronous).
+**Response 202:**
+```json
+{"task_id": "abc123"}
+```
 
-**Concurrency limit:** 1 simultaneous image analysis.
+The analysis runs in the background; check its status with `GET /tasks/{task_id}`.
+Retries with the same `X-Idempotency-Key` return the same `task_id` while the task is still alive.
+
+**Concurrency limit:** 1 simultaneous image analysis. If the slot is busy, the task waits up to 30 s and, if it is not released, ends in the `failed` state with a clear error.
+
+**Task states:** `queued`, `processing`, `completed`, `failed`. The full analysis result is in `result` when `status` is `completed`; when `status` is `failed`, `error` contains the user-facing message. Progress is exposed in `progress` (0-100).
 
 ### Image history
 
@@ -204,10 +212,32 @@ GET /models
 **Response 200:**
 ```json
 {
-  "models": ["best.pt", "gun_detector.pt", "gun.pt", "suspicious.pt"],
-  "default": "best.pt"
+  "models": ["best.pt", "gun.pt", "gun_detector.pt", "suspicious.pt"],
+  "default": "best.pt",
+  "details": {
+    "best.pt": {
+      "state": "ready",
+      "classes": ["weapon", "person", "rifle", "pistol", "gun", "knife", "guns", "Knife"],
+      "error": null,
+      "info": {
+        "model": "best.pt",
+        "display_name": "Detección general",
+        "summary": "Detecta personas y distintos tipos de armas en imágenes y video…",
+        "recommended_for": "Supervisión general de imágenes, video y transmisiones…",
+        "groups": [{ "id": "person", "label": "Personas", "classes": ["Persona"], "native_classes": ["person"] }],
+        "anomalies": [{ "type": "ARMA_DETECTADA", "label": "Arma detectada", "risk": "alto" }],
+        "native_classes": ["weapon", "person"],
+        "state": "ready"
+      }
+    }
+  },
+  "pending": [],
+  "stale": [],
+  "invalid": []
 }
 ```
+
+`details[name].info` is additive and computed per request: bundled models use curated Spanish cards and hot-discovered models get a generated card from their classes and `resolve_model_config()`. It exposes no internal paths or dataset descriptions.
 
 ---
 

@@ -15,47 +15,64 @@ Main page with quick access to all features.
 
 ### Video Analysis (`/video-analysis`)
 
-1. Drag and drop or select a video (.mp4, .avi, .mov, .mkv)
-2. Select model (optional)
-3. Adjust confidence threshold (optional)
-4. Click **Analyze**
+1. Drag and drop or select a video (.mp4, .avi, .mov, .mkv, .webm)
+2. Select a model (optional); **Ver detalles del modelo** shows its purpose, detections, alerts and recommendation
+3. Adjust confidence and crowd thresholds (optional)
+4. Click **Iniciar análisis**
 5. Wait for progress (progress bar)
 6. View results: risk level, detected classes, anomalies
 
 ### Image Analysis (`/image-analysis`)
 
 1. Drag and drop or select an image (.jpg, .png, .gif, .bmp, .webp)
-2. Select model (optional)
+2. Select a model (optional); **Ver detalles del modelo** opens its information card
 3. Adjust confidence threshold (optional)
-4. Click **Analyze**
-5. View immediate results: persons, weapons, objects, risk level
+4. Click **Iniciar análisis**
+5. Wait for the progress bar (upload, queue and processing)
+6. View results: persons, weapons, objects, risk level
 
-### Live Monitoring (`/stream-analysis`)
+### Real-Time Monitoring (`/stream-analysis`) and classic view (`/live`)
 
-1. Select source (webcam or RTSP URL)
-2. Select model
-3. Adjust confidence
-4. Click **Start**
-5. View live feed with detection overlays
-6. Click **Stop** to save summary
+1. Select a source (webcam or RTSP/HTTP URL)
+2. Select a model and review its card with **Ver detalles del modelo**
+3. Adjust confidence and crowd thresholds
+4. Click **Iniciar monitoreo**
+5. View the signal with detections and live metrics
+6. Click **Detener monitoreo** to save the summary
+
+`/stream-analysis` is the current real-time monitoring view; `/live` remains available as the classic equivalent.
 
 ### History (`/logs`)
 
 - View all records (video, image, stream)
 - Filter by name, record type, or risk level
 - Search by text
-- View detail of each record (modal)
+- View each record's detail in a native dialog (JSON or class list)
 - Delete records
 
 ### System Logs (`/terminal-logs`)
 
-- Terminal-style viewer with auto-refresh
+- Terminal-style viewer with automatic refresh
 - Filter by level (DEBUG, INFO, WARNING, ERROR)
 - Pagination (50 per page)
 
 ### Contributors (`/contributors`)
 
-- Project contributors list
+- Fork origin, original and current repositories, and Apache 2.0 license
+- Each repository card is a full, accessible link with visible focus.
+
+---
+
+## Buttons and loading states
+
+- All buttons share the same style and geometry: orange primary actions, bordered secondary actions, compact icon actions and red destructive actions; on mobile they keep a minimum touch target.
+- When an analysis or connection starts, the button shows a loading indicator and becomes disabled to prevent double submits; it is restored when the request finishes, on both success and error.
+- In History, each row's actions are icon buttons: View JSON (icon instead of `{ }`), View classes and Delete; “Cerrar” and “Filtrar” are secondary actions.
+- In the History class detail, the Grouped/Individual selector indicates the active view and is announced as an accessible group.
+- **Copiar JSON** and **Copiar todo** are disabled while content loads or on error; after copying they briefly show “Copiado” and announce it to screen readers. If the clipboard is unavailable or fails, they show “No se pudo copiar al portapapeles.” visibly and accessibly, without blocking the page, and the button becomes available again.
+- In classic Live, starting monitoring moves focus to **Detener**; stopping it returns focus to **Iniciar**, and if start fails focus returns to **Iniciar**; the interface does not move focus if the action did not originate from the button.
+- In History and System Logs, the empty-state message is shown outside the horizontally scrolling table and remains readable on mobile (390 px) without overflow; when there is data or an error the table is kept. In System Logs, the empty state remains stable during automatic refresh (it does not flicker when refreshing).
+- With a keyboard, the focused element shows a visible orange ring; dropzones let you select a file with a click or drag it.
 
 ---
 
@@ -75,9 +92,11 @@ Main page with quick access to all features.
 | Model | Ideal Use |
 |-------|-----------|
 | `best.pt` | General (weapons + persons) |
-| `gun_detector.pt` | Firearms only |
-| `gun.pt` | Weapons with person context |
+| `gun_detector.pt` | Weapons only (firearms and bladed weapons), does not identify persons |
+| `gun.pt` | Firearms with person context |
 | `suspicious.pt` | Suspicious behaviors (assault, fight, kidnapping, terrorism, robbery) |
+
+Each model's information card (**Ver detalles del modelo** in Image, Video and Stream) shows its summary, detected classes, alerts with risk level and usage recommendation. New models discovered on the fly generate their card automatically.
 
 ---
 

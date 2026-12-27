@@ -284,6 +284,7 @@ server {
     server_name iris-detector.duckdns.org;
 
     client_max_body_size 300M;
+    client_body_timeout 300s;
 
     # Archivos estaticos directos (sin pasar por Python)
     location /static/ {
@@ -300,7 +301,9 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
 
-        # Timeouts para analisis de video/largo
+        # Timeouts para subidas lentas y analisis de video largo.
+        # /analyze-image y /analyze-yolo responden rapido (tarea asincrona);
+        # el frontend consulta /tasks/{task_id} con peticiones cortas.
         proxy_read_timeout 300s;
         proxy_connect_timeout 75s;
         proxy_send_timeout 300s;

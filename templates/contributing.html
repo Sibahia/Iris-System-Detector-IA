@@ -1,100 +1,100 @@
 <!-- @include partials/head.html -->
 <!-- @include partials/header.html -->
 
-    <main class="app-main">
-        <div class="max-w-6xl w-full mx-auto flex flex-col gap-8 md:gap-12">
-            <header class="app-page-header app-page-header--center">
-                <h1 class="page-title">Contribuciones</h1>
+    <main class="app-main" id="contenido">
+        <div class="mx-auto flex w-full max-w-6xl flex-col gap-8">
+            <header class="app-page-header">
+                <h1 class="page-title">Contribuidores</h1>
                 <p class="page-subtitle">
-                    Conoce los detalles técnicos, el origen y los créditos legales de este proyecto.
+                    Origen, repositorios y licencia de Iris.
                 </p>
             </header>
 
-            <div class="grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-6 auto-rows-[minmax(180px,auto)]">
-                <div class="md:col-span-8 md:row-span-2 surface-card p-5 md:p-card-padding relative overflow-hidden flex flex-col justify-center">
-                    <div class="absolute -top-24 -right-24 w-64 h-64 bg-primary/10 rounded-full blur-3xl"></div>
-                    <div class="relative z-10">
-                        <div class="flex items-center gap-4 mb-4 md:mb-6">
-                            <div class="w-12 h-12 rounded-xl bg-primary/20 flex items-center justify-center text-primary">
-                                <span class="material-symbols-outlined">terminal</span>
-                            </div>
-                            <span class="text-label-md text-primary font-bold uppercase tracking-widest">Sobre el Proyecto</span>
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-3 md:gap-6">
+                <section class="surface-card flex flex-col gap-4 p-5 md:col-span-2 md:p-8" aria-labelledby="about-project-title">
+                    <h2 class="section-title" id="about-project-title">Sobre el proyecto</h2>
+                    <p class="text-body-md leading-relaxed text-on-surface">
+                        Iris es un fork de
+                        <a class="font-medium text-primary underline decoration-primary/40 underline-offset-2 hover:text-[#ffb15c]" href="https://github.com/saadkhan2003/CCTV_Video_Anomaly_Detection" target="_blank" rel="noopener noreferrer">CCTV_Video_Anomaly_Detection</a>,
+                        el sistema de detección de anomalías en video creado por saadkhan2003 con YOLO y OpenVINO.
+                    </p>
+                    <p class="text-body-md leading-relaxed text-on-surface-variant">
+                        El fork actual lo mantiene <strong class="font-semibold text-on-surface">Barrios D.</strong> y añade
+                        una interfaz web en español, registro dinámico de modelos OpenVINO, historial de análisis,
+                        procesamiento de imágenes y video, y monitoreo en tiempo real.
+                    </p>
+                    <dl class="mt-auto grid gap-3 border-t border-white/10 pt-4 text-sm sm:grid-cols-2">
+                        <div>
+                            <dt class="text-on-surface-variant">Repositorio base</dt>
+                            <dd class="mt-0.5 font-medium text-on-surface">saadkhan2003 / CCTV_Video_Anomaly_Detection</dd>
                         </div>
-                        <p class="font-body-lg text-body-md md:text-body-lg text-on-surface leading-relaxed mb-4 md:mb-6">
-                            Hola, soy <span class="text-primary font-bold">Barrios D.</span> Este proyecto de
-                            {{SITE_TITLE}} es un <span class="italic text-on-surface">fork</span> desarrollado con el
-                            objetivo de optimizar la arquitectura técnica y elevar la experiencia visual.
-                        </p>
-                        <div class="p-4 md:p-6 bg-white/5 rounded-xl border border-white/5">
-                            <p class="font-body-md text-body-md text-on-surface-variant/90 leading-relaxed">
-                                Basado originalmente en el repositorio de <span
-                                    class="text-on-surface font-medium underline decoration-primary/40">saadkhan2003</span>,
-                                el sistema ha sido modificado profundamente. Se implementó la estética <span
-                                    class="text-primary font-semibold">Lumina Glass</span> para ofrecer un entorno
-                                de análisis profesional, fluido y altamente intuitivo.
+                        <div>
+                            <dt class="text-on-surface-variant">Fork actual</dt>
+                            <dd class="mt-0.5 font-medium text-on-surface">Sibahia / Iris-System-Detector-IA</dd>
+                        </div>
+                    </dl>
+                </section>
+
+                <div class="flex flex-col gap-4 md:gap-6">
+                    <a class="surface-card surface-card--interactive flex flex-col gap-4 p-5 md:p-6"
+                        href="https://github.com/saadkhan2003/CCTV_Video_Anomaly_Detection" target="_blank" rel="noopener noreferrer">
+                        <div class="flex items-center justify-between gap-3">
+                            <span class="material-symbols-outlined text-primary" aria-hidden="true">source</span>
+                            <span class="material-symbols-outlined text-sm text-on-surface-variant" aria-hidden="true">open_in_new</span>
+                        </div>
+                        <div>
+                            <h2 class="text-lg font-semibold leading-snug text-on-surface">Repositorio original</h2>
+                            <p class="mt-1 text-sm leading-relaxed text-on-surface-variant">Código base de CCTV Video Anomaly Detection.</p>
+                        </div>
+                        <span class="card-cta">
+                            Abrir en GitHub
+                            <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+                        </span>
+                    </a>
+
+                    <a class="surface-card surface-card--interactive flex flex-col gap-4 p-5 md:p-6"
+                        href="https://github.com/Sibahia/Iris-System-Detector-IA" target="_blank" rel="noopener noreferrer">
+                        <div class="flex items-center justify-between gap-3">
+                            <span class="material-symbols-outlined text-primary" aria-hidden="true">code</span>
+                            <span class="material-symbols-outlined text-sm text-on-surface-variant" aria-hidden="true">open_in_new</span>
+                        </div>
+                        <div>
+                            <h2 class="text-lg font-semibold leading-snug text-on-surface">Fork actual</h2>
+                            <p class="mt-1 text-sm leading-relaxed text-on-surface-variant">Mejoras, documentación y soporte de Iris.</p>
+                        </div>
+                        <span class="card-cta">
+                            Ver repositorio
+                            <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+                        </span>
+                    </a>
+                </div>
+
+                <section class="surface-card flex flex-col gap-4 p-5 md:col-span-3 md:flex-row md:items-center md:justify-between md:p-6" aria-labelledby="license-title">
+                    <div class="flex items-start gap-4">
+                        <span class="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-white/5 text-primary" aria-hidden="true">
+                            <span class="material-symbols-outlined" aria-hidden="true">gavel</span>
+                        </span>
+                        <div>
+                            <h2 class="text-lg font-semibold text-on-surface" id="license-title">Licencia</h2>
+                            <p class="mt-1 max-w-2xl text-sm leading-relaxed text-on-surface-variant">
+                                El proyecto se distribuye bajo la licencia Apache 2.0. El uso de este fork está sujeto a
+                                los términos de la licencia original.
+                            </p>
+                            <p class="mt-1 max-w-2xl text-sm leading-relaxed text-on-surface-variant">
+                                Iconos de interfaz:
+                                <a class="font-medium text-primary underline decoration-primary/40 underline-offset-2 hover:text-[#ffb15c]" href="https://svgicons.com/icon-set/solar-svg-icons" target="_blank" rel="noopener noreferrer">Solar Icons</a>
+                                por 480 Design, bajo
+                                <a class="font-medium text-primary underline decoration-primary/40 underline-offset-2 hover:text-[#ffb15c]" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>.
+                                Adaptados como SVG inline.
                             </p>
                         </div>
                     </div>
-                </div>
-
-                <a class="md:col-span-4 surface-card surface-card--interactive p-5 md:p-8 flex flex-col justify-between gap-4 group"
-                    href="https://github.com/saadkhan2003/CCTV_Video_Anomaly_Detection" target="_blank" rel="noopener noreferrer">
-                    <div class="flex justify-between items-start">
-                        <div class="w-12 h-12 rounded-full bg-white/10 flex items-center justify-center group-hover:scale-110 transition-transform">
-                            <span class="material-symbols-outlined">folder_zip</span>
-                        </div>
-                        <span class="material-symbols-outlined text-on-surface-variant">open_in_new</span>
-                    </div>
-                    <div>
-                        <h2 class="font-headline-md text-xl text-on-surface py-2">Repositorio Original</h2>
-                        <p class="text-label-md text-on-surface-variant/70 mb-4 line-clamp-2">CCTV Video Anomaly
-                            Detection by saadkhan2003</p>
-                        <div class="btn-primary w-full">Ver Código Fuente</div>
-                    </div>
-                </a>
-
-                <a class="md:col-span-4 surface-card surface-card--interactive p-5 md:p-8 flex flex-col justify-between gap-4 group"
-                    href="https://github.com/Sibahia/Iris-System-Detector-IA" target="_blank" rel="noopener noreferrer">
-                    <div class="flex justify-between items-start">
-                        <div class="w-12 h-12 rounded-full bg-primary/20 flex items-center justify-center text-primary group-hover:scale-110 transition-transform">
-                            <span class="material-symbols-outlined">files</span>
-                        </div>
-                        <span class="material-symbols-outlined text-on-surface-variant">link</span>
-                    </div>
-                    <div>
-                        <h2 class="font-headline-md text-xl text-on-surface py-2">Mi Proyecto</h2>
-                        <p class="text-label-md text-on-surface-variant/70 mb-4">Explora mi repositorio observando el fork actualizado y las
-                            mejoras implementadas.</p>
-                        <div class="btn-secondary w-full group-hover:bg-primary/10 transition-colors">GitHub @Sibahia</div>
-                    </div>
-                </a>
-
-                <div class="md:col-span-12 surface-card p-5 md:p-8 flex flex-col md:flex-row items-start md:items-center gap-4 md:gap-8">
-                    <div class="w-16 h-16 rounded-2xl bg-white/5 flex-shrink-0 flex items-center justify-center">
-                        <span class="material-symbols-outlined text-primary text-3xl">gavel</span>
-                    </div>
-                    <div class="flex-1">
-                        <h2 class="font-headline-md text-xl text-on-surface mb-2">Información Legal</h2>
-                        <p class="text-body-md text-on-surface-variant/80">
-                            Este software se distribuye bajo la <span class="text-on-surface font-semibold">Apache
-                                License Version 2.0, January 2004</span>.
-                            El uso de este fork está sujeto a los términos de la licencia original. Las
-                            modificaciones visuales son propiedad del desarrollador actual.
-                        </p>
-                    </div>
-                    <div class="flex flex-wrap gap-3 md:gap-4">
-                        <div class="px-4 py-2 bg-white/5 rounded-lg border border-white/10 text-xs font-bold uppercase tracking-widest text-on-surface-variant">
-                            OSI Compliant</div>
-                        <div class="px-4 py-2 bg-white/5 rounded-lg border border-white/10 text-xs font-bold uppercase tracking-widest text-on-surface-variant">
-                            Apache 2.0</div>
-                    </div>
-                </div>
+                    <span class="inline-flex flex-shrink-0 items-center self-start rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-semibold text-on-surface-variant md:self-auto">Apache 2.0</span>
+                </section>
             </div>
         </div>
     </main>
 
 <!-- @include partials/footer.html -->
-
-    <script src="/static/js/contributing.js"></script>
 </body>
 </html>

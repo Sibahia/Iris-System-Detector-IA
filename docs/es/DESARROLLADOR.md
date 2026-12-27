@@ -7,8 +7,8 @@ FastAPI (app.py)
   ├── Middleware: Security Headers + Correlation ID
   ├── Page Routes: 8 HTML views
   ├── API Routes: 20+ REST endpoints
-  ├── Background Tasks: Video/Stream analysis (threading)
-  └── Synchronous: Image analysis
+  ├── Background Tasks: Video/Image analysis (threading)
+  └── Task polling: GET /tasks/{task_id} for video and image
 
 Detection Modules (src/detection/)
   ├── YOLOAnomalyDetector: Core YOLO inference

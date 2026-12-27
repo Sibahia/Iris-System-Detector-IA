@@ -1,0 +1,20 @@
+<dialog id="model-info-dialog" class="modal-dialog" aria-labelledby="model-info-title" aria-describedby="model-info-summary">
+    <div class="modal-dialog__panel">
+        <header class="modal-dialog__header">
+            <div class="modal-dialog__heading">
+                <p class="model-info__file" id="model-info-file"></p>
+                <h2 class="modal-dialog__title" id="model-info-title">Detalles del modelo</h2>
+            </div>
+            <button type="button" class="modal-close" data-dialog-close aria-label="Cerrar detalles del modelo" data-dialog-initial-focus>
+                <span class="material-symbols-outlined" aria-hidden="true">close</span>
+            </button>
+        </header>
+        <div class="modal-dialog__body model-info" id="model-info-content">
+            <p class="model-info__summary" id="model-info-summary">Cargando información del modelo…</p>
+            <div class="model-info__sections" id="model-info-details"></div>
+        </div>
+        <footer class="modal-dialog__footer">
+            <button type="button" class="btn-secondary btn-sm" data-dialog-close>Cerrar</button>
+        </footer>
+    </div>
+</dialog>

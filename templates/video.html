@@ -1,93 +1,99 @@
 <!-- @include partials/head.html -->
 <!-- @include partials/header.html -->
 
-    <main class="app-main">
-        <div class="w-full max-w-3xl mx-auto flex flex-col gap-6 md:gap-8">
+    <main class="app-main" id="contenido">
+        <div class="mx-auto flex w-full max-w-3xl flex-col gap-6 md:gap-8">
             <header class="app-page-header">
-                <h1 class="page-title">Subir Video para Análisis</h1>
+                <h1 class="page-title">Analizar video</h1>
                 <p class="page-subtitle">
-                    Soporta MP4, AVI, MOV, MKV y WEBM. Optimizado para detección de anomalías.
+                    Sube un video en MP4, AVI, MOV, MKV o WEBM. Ajusta el modelo, la confianza y el umbral de multitud.
                 </p>
             </header>
 
-            <div class="surface-card p-4 md:p-6 w-full flex flex-col items-center gap-4">
-                <input type="file" id="videoFile" class="hidden" accept="video/*"
-                    onclick="this.value = null;" autocomplete="off">
-                <div id="video-dropzone"
-                    class="dropzone-preview w-full border-2 border-dashed border-white/20 rounded-xl p-6 md:p-stack-xl flex flex-col items-center justify-center gap-4 md:gap-stack-md bg-surface-container/30 hover:bg-surface-container/50 hover:border-primary-container/50 transition-colors cursor-pointer group">
-                    <div id="video-upload-placeholder" class="flex flex-col items-center gap-4 md:gap-stack-md">
-                        <div class="w-16 h-16 rounded-full bg-primary/15 flex items-center justify-center group-hover:scale-110 transition-transform">
-                            <span class="material-symbols-outlined text-3xl text-primary-container">folder_open</span>
-                        </div>
-                        <span id="fileName" class="font-label-md text-label-md text-on-surface-variant tracking-wider uppercase text-center">
-                            Haz clic para buscar o arrastra el video
+            <div class="surface-card flex w-full flex-col items-center gap-4 p-4 md:p-6">
+                <input type="file" id="videoFile" class="hidden" accept="video/*" autocomplete="off">
+                <button type="button" id="video-dropzone"
+                    class="dropzone dropzone-preview flex w-full flex-col items-center justify-center gap-4 border-2 border-dashed border-white/20 bg-surface-container/30 p-6 group md:p-stack-xl"
+                    aria-describedby="file-info">
+                    <span id="video-upload-placeholder" class="flex flex-col items-center gap-4 md:gap-stack-md">
+                        <span class="flex h-16 w-16 items-center justify-center rounded-full bg-primary/15 transition-transform duration-200 group-hover:scale-105" aria-hidden="true">
+                            <svg class="icon dropzone-upload-icon text-primary-container" width="32" height="32" aria-hidden="true" focusable="false"><use href="#icon-upload-bold"></use></svg>
                         </span>
-                    </div>
-                </div>
+                        <span id="fileName" class="text-center font-label-md text-label-md text-on-surface-variant">
+                            Haz clic para seleccionar o arrastra un video
+                        </span>
+                    </span>
+                </button>
 
-                <p id="file-info" class="text-sm text-on-surface-variant text-center">Cargando configuración...</p>
+                <p id="file-info" class="text-center text-sm text-on-surface-variant" role="status" aria-live="polite">Cargando configuración…</p>
 
-                <div id="video-error-message" class="alert-error hidden w-full"></div>
+                <div id="video-error-message" class="alert-error hidden w-full" role="alert"></div>
 
-                <div class="w-full max-w-lg mt-2 md:mt-4">
-                    <div class="flex flex-col gap-2 mb-4 md:mb-stack-md">
-                        <label for="model-select" class="field-label">Modelo de IA</label>
-                        <div class="relative group">
-                            <select id="model-select" class="input-field pr-10">
-                            </select>
-                            <span class="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-on-surface-variant group-focus-within:text-primary transition-colors" aria-hidden="true">expand_more</span>
-                        </div>
-                    </div>
-
-                    <div class="p-stack-md bg-white/5 rounded-xl border border-white/5">
-                        <h2 class="font-label-md text-label-md text-on-surface mb-2">Parámetros de Inferencia</h2>
-                        <div class="space-y-stack-sm">
-                            <div class="flex justify-between items-center">
-                                <label for="confidence-slider" class="field-label field-label--muted">Confidencia</label>
-                                <span id="confidence-value" class="text-label-sm text-primary font-bold">0.45</span>
-                            </div>
-                            <div class="relative flex items-center">
-                                <input id="confidence-slider" type="range" min="0.1" max="0.8" step="0.05"
-                                    value="0.45"
-                                    class="w-full h-1.5 bg-white/10 rounded-full appearance-none cursor-pointer accent-primary-container focus:outline-none">
+                <div class="mt-2 w-full max-w-lg md:mt-4">
+                    <fieldset class="parameter-group">
+                        <legend class="parameter-group__title">Parámetros</legend>
+                        <div class="mb-4 flex flex-col gap-2 md:mb-stack-md">
+                            <label for="model-select" class="field-label">Modelo de IA</label>
+                            <select id="model-select" class="input-field select-field" aria-describedby="model-summary"></select>
+                            <div class="model-field__meta">
+                                <p id="model-summary" class="field-hint" role="status" aria-live="polite">Cargando modelos…</p>
+                                <button type="button" class="model-info-trigger" data-model-info-open aria-haspopup="dialog" aria-controls="model-info-dialog" disabled>
+                                    <span class="material-symbols-outlined" aria-hidden="true">info</span>
+                                    <span class="model-info-trigger__label">Ver detalles del modelo</span>
+                                </button>
                             </div>
                         </div>
 
-                        <div class="flex flex-col gap-2 mt-4 md:mt-stack-md">
-                            <label for="crowdThreshold" class="field-label field-label--muted">Umbral de Multitud</label>
-                            <select id="crowdThreshold" class="input-field">
-                                <option value="2">2+ personas</option>
-                                <option value="3">3+ personas</option>
-                                <option value="5">5+ personas</option>
-                            </select>
+                        <div class="rounded-xl border border-white/5 bg-white/5 p-stack-md">
+                            <h2 class="mb-2 font-label-md text-label-md text-on-surface">Parámetros de inferencia</h2>
+                            <div class="space-y-stack-sm">
+                                <div class="flex items-center justify-between gap-3">
+                                    <label for="confidence-slider" class="field-label field-label--muted">Confianza</label>
+                                    <output id="confidence-value" for="confidence-slider" class="font-mono text-label-sm font-bold text-primary">0.45</output>
+                                </div>
+                                <div class="relative flex items-center">
+                                    <input id="confidence-slider" type="range" min="0.1" max="0.8" step="0.05"
+                                        value="0.45" aria-label="Umbral de confianza"
+                                        class="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/10 accent-primary-container">
+                                </div>
+                            </div>
+
+                            <div class="mt-4 flex flex-col gap-2 md:mt-stack-md">
+                                <label for="crowdThreshold" class="field-label field-label--muted">Umbral de multitud</label>
+                                <select id="crowdThreshold" class="input-field select-field">
+                                    <option value="2">2 o más personas</option>
+                                    <option value="3">3 o más personas</option>
+                                    <option value="5">5 o más personas</option>
+                                </select>
+                            </div>
                         </div>
-                    </div>
+                    </fieldset>
                 </div>
 
-                <button id="analyze-btn" onclick="uploadVideo()" class="btn-primary w-full sm:w-auto mt-2">
-                    <span class="material-symbols-outlined icon-filled">play_arrow</span>
-                    Iniciar Análisis
+                <button id="analyze-btn" type="button" class="btn-primary mt-2 w-full sm:w-auto">
+                    <svg class="icon" width="18" height="18" aria-hidden="true" focusable="false"><use href="#icon-play-bold"></use></svg>
+                    Iniciar análisis
                 </button>
             </div>
 
-            <div id="loading" class="w-full hidden">
-                <div class="w-full bg-surface-variant h-2 rounded-full overflow-hidden">
-                    <div id="progressBar" class="bg-primary-container h-full w-[0%] transition-all duration-500"></div>
+            <div id="loading" class="hidden w-full" role="status" aria-live="polite">
+                <div class="h-2 w-full overflow-hidden rounded-full bg-surface-variant" role="progressbar" aria-label="Progreso del análisis" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                    <div id="progressBar" class="h-full w-[0%] bg-primary-container transition-all duration-300"></div>
                 </div>
-                <p id="progressText" class="text-center text-sm mt-2 text-on-surface-variant">0%</p>
+                <p id="progressText" class="mt-2 text-center text-sm text-on-surface-variant">0%</p>
             </div>
 
-            <div id="results" class="w-full space-y-6 md:space-y-stack-lg hidden">
-                <h2 class="section-title">Resultados del Análisis</h2>
+            <section id="results" class="hidden w-full space-y-6 md:space-y-stack-lg" aria-labelledby="video-results-title">
+                <h2 class="section-title" id="video-results-title">Resultados del análisis</h2>
 
                 <div id="video-container"
-                    class="surface-card overflow-hidden relative w-full aspect-video bg-[#0c0e10] hidden">
-                    <video id="annotated-video" controls class="w-full h-full object-contain"></video>
+                    class="surface-card relative hidden aspect-video w-full overflow-hidden bg-[#0c0e10]">
+                    <video id="annotated-video" controls class="h-full w-full object-contain"></video>
                 </div>
 
-                <div class="flex flex-wrap gap-3 md:gap-4 justify-end">
-                    <button id="export-json-btn" class="btn-secondary">
-                        <span class="material-symbols-outlined text-sm">download</span>
+                <div class="flex flex-wrap justify-end gap-3 md:gap-4">
+                    <button id="export-json-btn" type="button" class="btn-secondary">
+                        <span class="material-symbols-outlined" aria-hidden="true">download</span>
                         Exportar JSON
                     </button>
                 </div>
@@ -95,12 +101,15 @@
                 <div id="metrics" class="metrics-grid w-full"></div>
 
                 <div id="class-cards" class="class-cards-grid w-full"></div>
-            </div>
+            </section>
         </div>
     </main>
 
+<!-- @include partials/model-info-modal.html -->
 <!-- @include partials/footer.html -->
 
+    <script src="/static/js/dialog.js"></script>
+    <script src="/static/js/model-info.js"></script>
     <script src="/static/js/video.js"></script>
 </body>
 </html>

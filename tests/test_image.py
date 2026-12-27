@@ -61,8 +61,17 @@ class TestImageDetectionAPI:
             params={"crowd_threshold": 5, "confidence": 0.5}
         )
 
-        assert response.status_code == 200
-        json_data = response.json()
+        assert response.status_code == 202
+        payload = response.json()
+        assert set(payload) == {"task_id"}
+
+        task_response = client.get(f"/tasks/{payload['task_id']}")
+        assert task_response.status_code == 200
+        task = task_response.json()
+        assert task["status"] == "completed"
+        assert task["progress"] == 100
+
+        json_data = task["result"]
         assert json_data["is_anomaly"] is False
         assert json_data["risk_level"] == "normal"
         assert json_data["risk_percentage"] == 11
@@ -85,8 +94,10 @@ class TestImageDetectionAPI:
             params={"model_name": DEFAULT_MODEL}
         )
 
-        assert response.status_code == 200
-        json_data = response.json()
+        assert response.status_code == 202
+        task = client.get(f"/tasks/{response.json()['task_id']}").json()
+        assert task["status"] == "completed"
+        json_data = task["result"]
         assert json_data["risk_level"] == "alto"
         assert json_data["risk_percentage"] == 76
 

@@ -16,11 +16,11 @@ Operational backlog of the project. The desktop application design (Tauri v2) is
 | State | Tasks | Count |
 |---|---|---|
 | `Now` | TASK-005 | 1 |
-| `Next` | TASK-010, TASK-011, TASK-012, TASK-013, TASK-032, TASK-033, TASK-034, TASK-035 | 8 |
+| `Next` | TASK-010, TASK-011, TASK-012, TASK-013, TASK-032, TASK-033, TASK-034, TASK-035, TASK-036, TASK-037 | 10 |
 | `Later` | TASK-020, TASK-021, TASK-022, TASK-023, TASK-024, TASK-030 | 6 |
 | `Blocked` | TASK-031 (missing signing certificate) | 1 |
 | `Done` | TASK-001, TASK-002, TASK-003, TASK-004, TASK-006 | 5 |
-| **Total** | | **21** |
+| **Total** | | **23** |
 
 ### Quick index
 
@@ -47,6 +47,8 @@ Operational backlog of the project. The desktop application design (Tauri v2) is
 | TASK-033 | Fix mobile responsive UI | 1 | Next | `BUG-14` |
 | TASK-034 | Async, failure-tolerant image analysis on VPS/mobile | 1 | Next | `BUG-15` |
 | TASK-035 | Investigate UI testing skills and final evaluation criteria | 1 | Next | `CI-04` |
+| TASK-036 | Model information card in the interface | 1 | Next | — |
+| TASK-037 | Unified, accessible button system across all views | 1 | Next | — |
 
 ---
 
@@ -208,7 +210,7 @@ Operational backlog of the project. The desktop application design (Tauri v2) is
 | State | Next |
 | Depends on | — |
 | Owner | — |
-| Verification | 2026-12-25 — Implemented: `npm run build` OK; `pytest tests/ -q` (169 passed, 10 deselected); Playwright on desktop and `375x812`/`390x844`/`360x800` with no horizontal overflow or console/network errors, screenshots in `test-results/evidence/`; image, video, history and live (including legacy `/live`) flows verified with mocked APIs. Unified design with shared partials and components (`.app-shell`, `.app-header`, `.app-main`, `.page-title`, `.surface-card`, `.btn-primary`, `.field-label`, `.input-field`), single palette and dark states for previews/results/feed; valid dark E2E fixture replaces the white PNG. Pending: real mobile/VPS test and user final approval (annex A); remains in `Next`. |
+| Verification | 2026-12-25 — Implemented: `npm run build` OK; `pytest tests/ -q` (169 passed, 10 deselected); Playwright on desktop and `375x812`/`390x844`/`360x800` with no horizontal overflow or console/network errors, screenshots in `test-results/evidence/`; image, video, history and live (including legacy `/live`) flows verified with mocked APIs. Unified design with shared partials and components (`.app-shell`, `.app-header`, `.app-main`, `.page-title`, `.surface-card`, `.btn-primary`, `.field-label`, `.input-field`), single palette and dark states for previews/results/feed; valid dark E2E fixture replaces the white PNG. 2026-12-26 — Polish: tool headings reduced to 48 px on desktop, header/footer use the custom SVG brand mark, unified copy and semantic HTML (landmarks, fieldset/legend, tables with caption/scope, `<button>` dropzones, `<dialog>` modals); evidence and E2E suite refreshed. 2026-12-26 — Unified button system across all views with 44 px height/10 px radius and 36 px/8 px geometry, 44 px form controls, 36/44 px header action, 44/36 px `.modal-close`, 36 px ghost `.model-info-trigger` and 16 px-radius dropzone; E2E button spec (24 tests) and responsive without overflow on desktop and 390x844. 2026-12-27 — Current verification: `node scripts/run_e2e.mjs --headless` → 103 passed, 0 failed, 0 omitted (3.0m, log `final-e2e-headless-r4.log`) and `node scripts/run_e2e.mjs` → 103 passed, 0 failed, 0 omitted (5.5m, log `final-e2e-headed-r4.log`); `e2e/buttons.spec.js` 28 tests; details in [TESTING.md](TESTING.md). Pending: real mobile/VPS test and user final approval (annex A); remains in `Next`. |
 
 **Acceptance criteria**
 - Responsive utilities added in `static/css/custom.css` (`.metrics-grid`, `.class-cards-grid`, `.modal-cards-grid`) and all inline `gridTemplateColumns` removed from `images.js`, `video.js`, `stream.js` and `logs.js`.
@@ -232,7 +234,7 @@ Operational backlog of the project. The desktop application design (Tauri v2) is
 | State | Next |
 | Depends on | — |
 | Owner | — |
-| Verification | Pending — requires tests, a real mobile/VPS upload test and user approval as last evaluator (annex A). |
+| Verification | 2026-12-27 — Implemented: `POST /analyze-image` responds `202 {task_id}`; `run_image_analysis_task` runs detector loading, inference and persistence in the background with state/progress in `TASKS` (`queued`/`processing`/`completed`/`failed`, progress 10/40/80/100), semaphore with a 30 s timeout (`IMAGE_TASK_ACQUIRE_TIMEOUT`), temp cleanup in `finally`, and `X-Idempotency-Key` returns the same `task_id`. `images.js` uses `AbortController`, polling of `/tasks/{task_id}` with transient retries (max 3), pause/resume with `visibilitychange`, stop on 404/failure, 180 s overall timeout and guaranteed loading/progress cleanup; `images.html` adds an accessible progress bar/status. Optional image-model preload was evaluated and left disabled by default to avoid adding RAM/startup cost to the already preloaded video model (the detector is cached per model after first load). Docs: `docs/es/API.md`, `docs/en/API.md`, `DEPLOYMENT.md` (Nginx: `client_body_timeout 300s` and proxy timeouts), `USUARIO.md`/`USER_MANUAL.md`. Local QA: `pytest tests/test_image.py tests/test_upload_security.py tests/test_dynamic_models_api.py -q` → 58 passed; `pytest tests/ -q` → 180 passed, 10 deselected, 6 warnings; `npm run build` OK with no `tailwind.css` changes; headless E2E 108 passed, 0 failed (5 new in `e2e/image-async.spec.js`). Pending: real mobile/VPS upload test with slow network and user approval (annex A); remains in `Next`. |
 
 **Acceptance criteria**
 - `POST /analyze-image` validates/saves the temp file and responds `202 {task_id}`; inference and persistence run in the background with state/progress in `TASKS`, semaphore acquired with a timeout inside the task and temp cleanup in `finally`.
@@ -256,7 +258,7 @@ Operational backlog of the project. The desktop application design (Tauri v2) is
 | State | Next |
 | Depends on | — |
 | Owner | — |
-| Verification | 2026-12-25 — Implemented: guide and commands in `docs/es/TESTING.md` and `docs/en/TESTING.md`; Playwright E2E suite (`navigation`, `consistency`, `responsive`, `flows`, `accessibility`) with a visible window by default, `slowMo`, timeouts and watchdog; `node scripts/run_e2e.mjs` green (56 tests). Pending: explicit user confirmation of the criteria and approval checklist; remains in `Next`. |
+| Verification | 2026-12-25 — Implemented: guide and commands in `docs/es/TESTING.md` and `docs/en/TESTING.md`; Playwright E2E suite (`navigation`, `consistency`, `responsive`, `flows`, `accessibility`) with a visible window by default, `slowMo`, timeouts and watchdog; `node scripts/run_e2e.mjs` green (56 tests). 2026-12-26 — `frontend-design` and `frontend-design-deslop` skills installed and used together with `impeccable`, `playwright-cli`, `test-driven-development`, `verification-before-completion` and `code-review`; suite expanded to 63 tests (`model-info.spec.js`, home page with large 3+2 bento grid, centered hero, larger animated icons and mobile stacking, dropzone focus, heading hierarchy, decorative icons with `aria-hidden`, table caption/scope and native `<dialog>` modals). 2026-12-26 — Suite expanded to 99 tests with `e2e/buttons.spec.js` (24 tests: geometry, contrast, focus, disabled, toggle, stable loading, double click, copy, contributors and icons) and additions in `helpers`/`consistency`/`accessibility`/`flows`/`icons`/`model-info`; `npm run build` OK (`tailwindcss v4.3.2`); `node scripts/run_e2e.mjs --headless` 99 passed, 0 failed, 0 omitted (2.3m) and `node scripts/run_e2e.mjs` 99 passed, 0 failed, 0 omitted (4.7m); `pytest` 176 passed, 10 deselected, 6 warnings (`datetime.utcnow()`); DEF-1 detected and fixed before the final rerun; evidence regenerated and logs `final-e2e-headless-r2.log`/`final-e2e-headed-r2.log`. 2026-12-27 — Current verification: `node scripts/run_e2e.mjs --headless` → 103 passed, 0 failed, 0 omitted (3.0m, log `final-e2e-headless-r4.log`) and `node scripts/run_e2e.mjs` → 103 passed, 0 failed, 0 omitted (5.5m, log `final-e2e-headed-r4.log`); `e2e/buttons.spec.js` 28 tests; details in [TESTING.md](TESTING.md). Pending: explicit user confirmation of the criteria and approval checklist; remains in `Next`. |
 
 **Acceptance criteria**
 - Investigate available environment skills/tools (`impeccable`, `playwright-cli`, browser MCPs or others) and document in `docs/es/TESTING.md` and `docs/en/TESTING.md` which to use, with reproducible commands and examples.
@@ -268,6 +270,54 @@ Operational backlog of the project. The desktop application design (Tauri v2) is
 - Follow the documented guide on a sample view and provide the evidence generated by the agent.
 - `npx playwright test` (or documented command) runs the critical flows.
 - The user reviews and explicitly confirms the criteria and approval checklist.
+
+### TASK-036 — Model information card in the interface
+
+| Field | Value |
+|---|---|
+| Phase | 1 |
+| Origin | New; related to TASK-033, TASK-035 |
+| Size | M |
+| State | Next |
+| Depends on | — |
+| Owner | — |
+| Verification | 2026-12-26 — Implemented: `src/detection/model_info.py` returns Spanish cards for curated models and a fallback for new models; `/models` adds `details[name].info` additively; accessible `<dialog>` modal with focus management, Escape/overlay close and focus return in Image, Video and Stream; `model-info.js` centralizes `/models` loading and shows summary, groups, alerts with risk and recommendation. New unit tests in `tests/test_model_info.py` and `tests/test_dynamic_models_api.py`; E2E in `e2e/model-info.spec.js` and screenshots in `test-results/evidence/` (`flow-model-info-desktop.png`, `flow-model-info-mobile.png`). 2026-12-26 — Regression verified with no backend changes: `.\venv\Scripts\python.exe -m pytest tests/test_model_info.py tests/test_dynamic_models_api.py -q` → 13 passed; full suite 176 passed, 10 deselected, 6 warnings (`datetime.utcnow()`); `/models` contract unchanged; `model-info.spec.js` included in the 99-test suite. 2026-12-27 — Current verification: `node scripts/run_e2e.mjs --headless` → 103 passed, 0 failed, 0 omitted (3.0m, log `final-e2e-headless-r4.log`) and `node scripts/run_e2e.mjs` → 103 passed, 0 failed, 0 omitted (5.5m, log `final-e2e-headed-r4.log`); `e2e/buttons.spec.js` 28 tests; details in [TESTING.md](TESTING.md). Pending: user evidence review and explicit approval; remains in `Next`. |
+
+**Acceptance criteria**
+- `/models` keeps its current keys and adds `details[name].info` without internal paths or dataset descriptions.
+- The four bundled models have curated cards (purpose, detections, alerts with risk and recommendation); a new hot-discovered model gets a generated card.
+- Image, Video and Stream show a **Ver detalles del modelo** button under the selector, a summary of the active model and a native `<dialog>` modal with button, Escape and overlay close, initial focus and focus return to the trigger.
+- The modal updates when the model changes; if `/models` fails, the selector and button show an understandable degraded state.
+- E2E covers open/close on desktop and mobile, model switching, a mocked dynamic model and no overflow; accessibility has no decorative icons missing `aria-hidden`.
+
+**Verification**
+- `pytest tests/test_model_info.py tests/test_dynamic_models_api.py -q`.
+- `npm run build` and `node scripts/run_e2e.mjs --headless` (includes `e2e/model-info.spec.js`).
+- Review `test-results/evidence/flow-model-info-desktop.png` and `flow-model-info-mobile.png`; explicit user approval before moving to `Done`.
+
+### TASK-037 — Unified, accessible button system across all views
+
+| Field | Value |
+|---|---|
+| Phase | 1 |
+| Origin | New; related to TASK-033, TASK-035, TASK-036 |
+| Size | M |
+| State | Next |
+| Depends on | — |
+| Owner | — |
+| Verification | 2026-12-26 — Implemented: button tokens (color, geometry and focus) and system in `static/css/layout.css`, `static/css/source.css` and `static/css/tailwind.css`; `.btn-primary`, `.btn-secondary`, `.btn-ghost`, `.btn-danger` and `.btn-danger-soft` variants; `.btn-sm`, `.btn-icon` and `.btn-toggle` modifiers with `[aria-pressed="true"]`; 44 px height/10 px radius and 36 px/8 px geometry; 18/16 px icons; hover/active only without `disabled`/`aria-disabled`; single 2 px solid `#ff8c00` focus-visible with 2 px offset; danger hover `#b91c1c` (6.47:1 with white) and primary `#ff8c00` with `#111415` (7.93:1); strengthened secondary (background 0.10/border 0.20, hover 0.16/0.30); inputs/selects at 44 px; header action 36/44 px; `.modal-close` 44/36 px; `.model-info-trigger` ghost at 36 px; `.dropzone` 16 px radius; focus on checkbox/range; `static/fonts/fonts.css` moves `.material-symbols-outlined` into `@layer components` so `text-*` utilities work (DEF-1 resolved); `--text-label-xs`/`--font-label-xs` defined, dead tokens removed and `--color-on-primary` added. Templates/JS: Contributors without fake buttons (`span.btn-*` removed, non-interactive `.card-cta`); accessible class toggle (`role=group`, `aria-label="Vista de clases"`, `aria-controls="cards-detail-content"`, initial `aria-pressed` and no class swapping); row actions with `btn-primary btn-sm`, `btn-secondary btn-sm btn-icon` and `btn-danger-soft btn-sm btn-icon`; `{ }` button replaced by `data_object` icon; “Cerrar” and “Filtrar” as secondary; loading with stable width (≤1 px), `aria-busy`, `disabled`, spinner and restore on success/error; double submit blocked in stream/live; copy with single state, `role=status aria-live=polite` announcement and disabled while loading/error; dropzone copy “seleccionar”; “Ver clases” instead of “Ver Cards”. QA: `npm run build` OK (`tailwindcss v4.3.2`); `node scripts/run_e2e.mjs --headless` → 99 passed, 0 failed, 0 omitted (2.3m); `node scripts/run_e2e.mjs` (visible window) → 99 passed, 0 failed, 0 omitted (4.7m); `pytest` 176 passed, 10 deselected, 6 warnings (`datetime.utcnow()`); `pytest tests/test_model_info.py tests/test_dynamic_models_api.py -q` → 13 passed with `/models` contract intact and no backend changes; new `e2e/buttons.spec.js` with 24 tests; additions in helpers/consistency/accessibility/flows/icons/model-info; DEF-1 detected and fixed before the final rerun; `test-results/evidence/` regenerated (39 screenshots, 11 button-state ones, e.g. `buttons-states-hover-danger-desktop.png`, `buttons-states-loading-stream-desktop.png`, `buttons-states-selected-modal-mobile.png`, `buttons-states-focus-contributors-desktop.png`); logs `final-e2e-headless-r2.log` and `final-e2e-headed-r2.log`. 2026-12-27 — Corrective pass: all 6 final-review observations closed (`navigator.clipboard` guard in `logs.js`/`terminal_logs.js` with no `alert()` in copy, showing “No se pudo copiar al portapapeles.” visibly and via `role=status` with the button enabled; `#video-dropzone` without `rounded-xl` and `.dropzone` without `!important`, with the icon safeguard comment and DEF-1 resolved; legacy Live focus `#startBtn`→`#stopBtn`→`#startBtn` with return on failure and no focus stealing; dropzone copy asserted; History/Logs empty states outside the scroller and visible at 390 px; shared constants in `e2e/fixtures.js`). Final QA: `npm run build` OK; `pytest tests/ -q` → 176 passed, 10 deselected, 6 warnings; `pytest tests/test_model_info.py tests/test_dynamic_models_api.py -q` → 13 passed with no backend changes and `/models` contract intact; `node scripts/run_e2e.mjs --headless` → 102 passed, 0 failed, 0 omitted (2.9m, exit 0, log `final-e2e-headless-r3.log`); `node scripts/run_e2e.mjs` → 102 passed, 0 failed, 0 omitted (5.0m, exit 0, log `final-e2e-headed-r3.log`); `e2e/buttons.spec.js` 27 tests; `test-results/evidence/` regenerated with 42 screenshots (new `buttons-copy-error-desktop.png`, `buttons-empty-history-mobile.png`, `buttons-empty-terminal-logs-mobile.png`). 2026-12-27 — Final notes: `terminal_logs.js` no longer calls `setLogsEmpty(false)` at the start of `loadLogs`, so the empty state does not flicker with auto-refresh and a slow API (manual 3.2 s + E2E test); `e2e/fixtures.js` has no unused keys (`ghostMutedFg`, `onSurface`, `toggleSelectedHoverBg` consumed) and `BUTTON_METRICS.dropzone.radius = 16` with 16 px radius asserted on `#dropzone-zone`/`#video-dropzone`; final QA: `npm run build` OK; `pytest tests/ -q` → 176 passed, 10 deselected, 6 warnings; focused 13 passed with no backend changes and `/models` contract intact; `node scripts/run_e2e.mjs --headless` → 103 passed, 0 failed, 0 omitted (3.0m, exit 0, log `final-e2e-headless-r4.log`); `node scripts/run_e2e.mjs` → 103 passed, 0 failed, 0 omitted (5.5m, exit 0, log `final-e2e-headed-r4.log`); `e2e/buttons.spec.js` 28 tests; `test-results/evidence/` regenerated with 42 screenshots (timestamps 27/12/2026 16:46–16:51, no new names). Pending: evidence review and explicit user approval; remains in `Next`. |
+
+**Acceptance criteria**
+- Single set of button tokens and variants (`primary`, `secondary`, `ghost`, `danger`, `danger-soft`) and modifiers (`btn-sm`, `btn-icon`, `btn-toggle`) shared by all views; 44 px height/10 px radius (compact 36 px/8 px) geometry and 18/16 px icons; AA contrast on primary and danger hover; single 2 px `#ff8c00` focus-visible with 2 px offset; hover/active only without `disabled`/`aria-disabled`.
+- Form controls at 44 px, header action 36/44 px, `.modal-close` 44/36 px, `.model-info-trigger` ghost 36 px and 16 px-radius dropzones; checkbox and range with visible focus.
+- Contributors without fake buttons or nested interactive controls (non-interactive `.card-cta`); accessible class toggle with `role=group`/`aria-pressed`; compact row actions with `data_object` icon instead of `{ }`; “Cerrar”/“Filtrar” as secondary; “Ver clases” instead of “Ver Cards” and dropzone copy “seleccionar”.
+- Loading states with stable width (≤1 px), `aria-busy`, `disabled`, spinner and restore on success/error; double submit blocked in stream/live; copy with single “Copiado” state, `role=status aria-live=polite` announcement and disabled while loading/error.
+- `e2e/buttons.spec.js` covers the contract (geometry, contrast, focus, disabled, toggle, stable loading, double click, copy, contributors and icons); `npm run build`, `pytest` and the full E2E suite green.
+
+**Verification**
+- `npm run build` and `.\venv\Scripts\python.exe -m pytest tests/ -q`.
+- `node scripts/run_e2e.mjs --headless` and `node scripts/run_e2e.mjs` (visible window); review `test-results/evidence/buttons-states-*.png` and the current logs `test-results/final-e2e-headless-r4.log` / `test-results/final-e2e-headed-r4.log`.
+- Explicit user approval before moving to `Done`.
 
 ---
 
